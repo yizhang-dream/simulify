@@ -2,9 +2,17 @@
 
 [简体中文](README.zh-CN.md) · [Install](INSTALL.md) · [Agent skill](SKILL.md) · [Local gallery](examples/index.html) · [Live gallery](https://simulify.xn--ltr42g543b.cn/)
 
-Simulify builds interactive 3D/4D workbenches for mechanisms, physical structures, mathematical laws, and dynamical systems. Use it to expose occluded parts, rewind causal changes, or let learners manipulate a model and test where it fails. Each bench ships as a zero-build static directory with local Three.js, fonts, and KaTeX.
+Change one condition and see what happens. Give your agent a mechanism, a confusing result, or two alternatives. Simulify turns it into a scrubbable interactive experiment you can share.
 
-## 3 profiles × 3 layouts × 6 skins (2 aesthetic tiers)
+**[Try the cache and queue experiment](https://simulify.xn--ltr42g543b.cn/examples/cache-queue/)** · [Install for your agent](INSTALL.md)
+
+> Use Simulify to show why caching speeds up browsing but cannot absorb an order spike. Let me change the traffic, add a queue and compare the backlog at the same instant.
+
+[![Cache and queue tabletop](examples/cache-queue/queue.webp)](https://simulify.xn--ltr42g543b.cn/examples/cache-queue/)
+
+The guided course profile is `primer-lesson`. A short question can open directly on one working comparison. For a full guided course, scaffold with `python scripts/new_bench.py my-lesson --with-vendor --no-katex --serve`.
+
+## Scientific workbenches
 
 | Profile | Use it for |
 |---|---|

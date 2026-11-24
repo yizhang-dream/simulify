@@ -2,9 +2,17 @@
 
 [English](README.md) · [安装](INSTALL.md) · [技能规范](SKILL.md) · [本地展台](examples/index.html) · [在线展台](https://simulify.xn--ltr42g543b.cn/)
 
-Simulify 将物理结构、机械原理、数学定律和动力系统做成交互式 3D/4D 工作台。学习者可剖开遮挡、回拖因果过程，或直接调参观察模型在什么条件下失效。交付物是零构建的静态目录，随包提供 Three.js、字体和 KaTeX。
+给 Agent 一个讲不清的机制，或者两个想比较的条件。Simulify 会把它做成可操作、可回看的实验。
 
-## 3 个 Profile × 3 种布局 × 6 套皮肤（双审美渲染档）
+**[试玩：缓存救得了浏览，为什么救不了下单？](https://simulify.xn--ltr42g543b.cn/examples/cache-queue/)** · [安装到你的 Agent](INSTALL.md)
+
+> 用 Simulify 解释为什么缓存能挡住浏览高峰。让我把浏览切换成下单，再加一条队列，对比同一时刻的拒绝量和积压量。
+
+[![缓存与订单队列沙盘](examples/cache-queue/queue.webp)](https://simulify.xn--ltr42g543b.cn/examples/cache-queue/)
+
+默认引导课使用 `primer-lesson`。只问一个机制时可以直接从一次可操作的对比开始；需要完整课程时可运行 `python scripts/new_bench.py my-lesson --with-vendor --no-katex --serve`。
+
+## 科学工作台
 
 | Profile | 适用场景 |
 |---|---|

@@ -60,3 +60,11 @@ body {
   color: var(--muted);
   font: 11.5px var(--font-mono);
 }
+
+.featured {display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);align-items:center;gap:clamp(18px,4vw,54px);padding-block:16px;border-block:1px solid var(--line)}
+.featured-image img {display:block;width:100%;height:auto;border-radius:10px}
+.featured h2 {font:600 clamp(24px,3vw,40px)/1.2 var(--font-display);margin:0}
+.featured p,.install p,.install blockquote {line-height:1.7}
+.try {display:inline-block;background:#195e50;color:white;text-decoration:none;border-radius:7px;padding:9px 18px}
+.install {margin:17px 0 26px}.install summary {cursor:pointer}.install blockquote {margin-inline:0;padding-left:14px;border-left:2px solid var(--teal)}
+@media(max-width:660px){.featured{grid-template-columns:1fr;gap:12px}.featured h2{font-size:26px}.gallery-head{margin-bottom:15px}}

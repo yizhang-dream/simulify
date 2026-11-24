@@ -2,13 +2,13 @@
   "name": "simulify",
   "displayName": "Simulify",
   "version": "3.1.0",
-  "description": "Build offline interactive 3D/4D workbenches for mechanisms, physical structures, mathematical laws, and dynamical systems. Scaffold a static bundle with 3 profiles, 3 layouts, and 6 CSS skins, then drive it with a single model, live KaTeX, direct manipulation, and structured counterfactual tests.",
+  "description": "Turn a mechanism or a what-if question into an offline interactive experiment. Change a condition, rewind time and compare outcomes. Build guided isometric lessons and scientific 3D workbenches with Simulify.",
   "logo": "assets/logo.svg",
   "author": "yizhang-dream",
   "homepage": "https://simulify.xn--ltr42g543b.cn",
   "repository": "https://github.com/yizhang-dream/simulify",
   "suggestedPrompts": [
-    "Build a 3D cutaway explainer of how a bimetallic thermostat switches, with a scrubbable timeline and an adjustable hysteresis band",
+    "Show why caching helps browsing but not an order spike. Let me add a queue and compare the same moment.",
     "Make an interactive multi-act workbench that shows LRU vs FIFO cache eviction side by side, with live hit-rate and AMAT formula substitution",
     "Explain TD(0), Sarsa and n-step returns on a gridworld as a playable 3D chapter where I can rewind time and test counterexamples"
   ]

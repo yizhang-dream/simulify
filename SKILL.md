@@ -1,17 +1,11 @@
 ---
 name: simulify
 description: >-
-  Build offline interactive isometric lessons and 3D/4D visual explainers (self-contained static
-  bundles) inspired by Dilum Sanjaya's Primers (Backcountry 101 / Algo Lab / System Design).
-  Separates pure lesson authoring (`lesson.md`: cognitive arc, misconceptions, step/explain/tips,
-  and isometric diorama metaphor for abstract topics) from 3D look-dev and UI assembly.
-  Defaults to the `primer-lesson` guided course shell (left collapsible rail, top orbit/playback/progress
-  pills, tabletop diorama backdrop, focused single-pin callouts, right Steps/Explain/Tips card,
-  bottom stage stepper, plus Steps & Explore modes), while retaining scientific workbench profiles
-  (`mechanical-3d`, `field-math`, `sandbox-direct`) when equations and counterfactual falsification
-  are genuinely needed. Use for interactive 3D lessons, step-by-step skill guides, abstract system
-  dioramas, cutaway mechanisms, or explorable simulations. Do not use for pure 2D flowcharts
-  (use archify), launch videos (use onetake), or decorative 3D backgrounds.
+  Turn a mechanism, a what-if question, or a teaching request into an offline interactive experiment.
+  Change a condition, rewind time and compare outcomes in an isometric scene. Use primer-lesson
+  for guided courses and mechanical-3d, field-math or sandbox-direct for scientific workbenches.
+  Use for explorable simulations, cutaways, causal comparisons and interactive lessons.
+  Route static diagrams to archify and videos to onetake.
 ---
 
 # Simulify v3.1 — Guided Isometric Primer Lessons & 3D/4D Workbenches
@@ -69,12 +63,16 @@ Why 3D explainers often feel like cold "parameter museums" instead of a great cl
 
 Before touching Three.js, layouts, or shaders, switch purely into **Teacher Mode** and produce/confirm `lesson.md` (for open-ended or deep courses, have 1–2 quick back-and-forth turns with the user acting as the first student):
 
+Start from the action in the request. For “what if”, open at the decisive instant with a baseline and one editable condition. For “why”, let the reader predict, change one cause and see the consequence next to the object. For a class or live presentation, include pause, seek and a reproducible starting state. Ask for clarification only when the answer would change the experiment.
+
+A focused question can be one scene. Build the first working comparison before extra stages or visual polish. Take a single model snapshot for the scene and readouts. Test the same timestamp under two conditions and, for shareable experiments, restore a link in a fresh tab. Measure time to first usable action separately from final authoring time. Load optional heavy assets after the initial action becomes usable. See the [cache and queue example](examples/cache-queue/index.html).
+
 1. **Core cognitive bottleneck**: What single misconception or "wait, why does this work?" question drives the lesson?
 2. **Carrier & Mode decision**:
    - Concrete physical/procedural skill → 1:1 miniature object modeling (`primer-lesson`, `steps` or `explore`).
    - Abstract concept/system/methodology → design a clear **isometric diorama metaphor** (blocks, pipelines, tokens, actors, weights) — or, if no natural spatial metaphor exists, honestly recommend a 2D explainer (`archify` / `answer-me-with-html`) instead of forcing floating boxes.
    - Continuous physics/math law → opt into scientific workbench (`mechanical-3d` / `field-math` / `sandbox-direct`).
-3. **Stage & Sub-step Ledger (4–6 Stages)**:
+3. **Stage & Sub-step Ledger (for a multi-stage course)**:
    - For each stage: `title`, `summary` (2 concise sentences), `2–4 sub-steps` (each specifies **exact visual delta** on the tabletop + **1 focused pin** + concise `cue`), `explain` (genuine causal reasoning, optionally with a `think: { question, answer }` Socratic card), and `tips` (2–3 mistake-prevention rules).
    - **Rule of restraint**: Only reveal the objects and at most 1–2 optional inline controls needed for *this* stage. Never dump the finished machine + 6 sliders on frame 1.
 4. Pause to confirm the lesson arc on open-ended requests unless the user asked to build immediately.

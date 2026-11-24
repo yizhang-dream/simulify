@@ -124,7 +124,10 @@ model.subscribe((s, params, t) => {
   }
   byId('left-speed').textContent = s.omegaL.toFixed(2);
   byId('right-speed').textContent = s.omegaR.toFixed(2);
-  byId('drive-force').textContent = (s.driveForce / 1000).toFixed(2);
+  const force = (s.driveForce / 1000).toFixed(2);
+  byId('drive-force').textContent = force;
+  byId('quick-force').value = force;
+  byId('toggle-ice').textContent = s.muRight <= 0.06 ? '回到直线干地' : '让右轮上冰';
   updateMath(s);
   updateChart(s);
   const ghost = tape.getGhost();
@@ -145,6 +148,10 @@ for (const button of document.querySelectorAll('[data-preset]')) {
     clock.play();
   });
 }
+byId('toggle-ice').addEventListener('click', () => {
+  const preset = model.getSnapshot().muRight <= 0.06 ? 'straight' : 'ice';
+  document.querySelector(`[data-preset="${preset}"]`).click();
+});
 byId('story').addEventListener('click', () => {
   model.resetParams();
   model.setParams({ story: true });

@@ -12,16 +12,24 @@
   <main class="gallery">
     <header class="gallery-head">
       <p>Simulify 3.1</p>
-      <h1>交互实验台画廊</h1>
-      <p>剖开差速器，或在损失曲面上拖动起点，观察条件改变后会发生什么。</p>
+      <h1>动手试一个机制</h1>
+      <p>切换一个条件，在同一时刻比较两种结果。</p>
     </header>
+    <section class="featured" aria-labelledby="cache-title">
+      <a href="examples/cache-queue/" class="featured-image" aria-label="进入缓存与队列实验"><img src="examples/cache-queue/queue.webp" width="1336" height="812" alt="用户、应用、订单队列与数据库的等距沙盘"></a>
+      <div><h2 id="cache-title">缓存救得了浏览，<br>为什么救不了下单？</h2>
+      <p>让每秒 100 个请求涌入一家商店。先看缓存分走多少浏览，再把同一波流量换成订单。</p>
+      <a class="try" href="examples/cache-queue/">进入实验 →</a></div>
+    </section>
+    <details class="install"><summary>用自己的题目做一个实验</summary><p>在 Agent 中安装 Simulify，再把想比较的两个条件告诉它。</p>
+    <p><a href="https://github.com/yizhang-dream/simulify/blob/main/INSTALL.md">查看安装方式</a></p>
+    <blockquote>用 Simulify 解释缓存和队列。让我把浏览切换成下单，比较同一时刻的拒绝量和积压量。</blockquote></details>
     <div class="gallery-grid">
       <a class="gallery-card" href="examples/open-differential/index.html">
         <img src="examples/thumbs/open-differential.png" width="1388" height="576" alt="开放式差速器剖面，右侧车轮压在蓝色冰面上">
         <div class="gallery-card-body">
           <h2>开放式差速器 <span aria-hidden="true">↗</span></h2>
           <p>弯道中两轮可以不同速。右轮上冰后，抓地轮也只分到打滑侧所能承受的扭矩。</p>
-          <ul aria-label="Profile、Layout、Skin"><li>mechanical-3d</li><li>split-bench</li><li>paper-ink</li></ul>
         </div>
       </a>
       <a class="gallery-card" href="examples/momentum-valley/index.html">
@@ -29,7 +37,6 @@
         <div class="gallery-card-body">
           <h2>梯度下降与动量 <span aria-hidden="true">↗</span></h2>
           <p>比较病态峡谷中的两条轨迹，观察横向锯齿，以及步长越过稳定上限后如何发散。</p>
-          <ul aria-label="Profile、Layout、Skin"><li>field-math</li><li>fullbleed-hud</li><li>dark-studio</li></ul>
         </div>
       </a>
     </div>

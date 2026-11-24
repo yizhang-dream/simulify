@@ -6,7 +6,7 @@
 
 ## English
 
-Simulify is an agent skill plus a zero-build ESM kit for offline 3D/4D static directories. The kit offers 3 profiles, 3 layouts, and 6 CSS skins. Install it **one way per agent** to avoid loading the skill twice.
+Simulify is an agent skill plus a zero-build ESM kit for offline 3D/4D static directories. The kit offers 4 profiles, 4 layouts, and 6 CSS skins. Install it **one way per agent** to avoid loading the skill twice.
 
 Use Node.js 20+ for the tests and Python 3.10+ for the CLI tools. Headless verification and thumbnail baking also use Playwright.
 
@@ -64,7 +64,7 @@ uv run scripts/verify_stage.py --root my-bench --entry index.html
 
 ## 中文
 
-Simulify 是一个 Agent Skill 加零构建原生 ESM 套件，交付离线 3D/4D 静态目录，支持 3 个 Profile、3 种布局和 6 套 CSS 皮肤。**每个 Agent 只选一种方式安装**；同名的 skill 与 plugin 同时存在会重复加载。
+Simulify 是一个 Agent Skill 加零构建原生 ESM 套件，交付离线 3D/4D 静态目录，支持 4 个 Profile、4 种布局和 6 套 CSS 皮肤。**每个 Agent 只选一种方式安装**；同名的 skill 与 plugin 同时存在会重复加载。
 
 测试使用 Node.js 20+，命令行工具使用 Python 3.10+。无头校验与缩略图烘焙还需要 Playwright。
 

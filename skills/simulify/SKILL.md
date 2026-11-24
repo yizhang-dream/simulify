@@ -1,17 +1,11 @@
 ---
 name: simulify
 description: >-
-  Build offline interactive isometric lessons and 3D/4D visual explainers (self-contained static
-  bundles) inspired by Dilum Sanjaya's Primers (Backcountry 101 / Algo Lab / System Design).
-  Separates pure lesson authoring (`lesson.md`: cognitive arc, misconceptions, step/explain/tips,
-  and isometric diorama metaphor for abstract topics) from 3D look-dev and UI assembly.
-  Defaults to the `primer-lesson` guided course shell (left collapsible rail, top orbit/playback/progress
-  pills, tabletop diorama backdrop, focused single-pin callouts, right Steps/Explain/Tips card,
-  bottom stage stepper, plus Steps & Explore modes), while retaining scientific workbench profiles
-  (`mechanical-3d`, `field-math`, `sandbox-direct`) when equations and counterfactual falsification
-  are genuinely needed. Use for interactive 3D lessons, step-by-step skill guides, abstract system
-  dioramas, cutaway mechanisms, or explorable simulations. Do not use for pure 2D flowcharts
-  (use archify), launch videos (use onetake), or decorative 3D backgrounds.
+  Turn a mechanism, a what-if question, or a teaching request into an offline interactive experiment.
+  Change a condition, rewind time and compare outcomes in an isometric scene. Use primer-lesson
+  for guided courses and mechanical-3d, field-math or sandbox-direct for scientific workbenches.
+  Use for explorable simulations, cutaways, causal comparisons and interactive lessons.
+  Route static diagrams to archify and videos to onetake.
 ---
 
 # Simulify (plugin entry shim)

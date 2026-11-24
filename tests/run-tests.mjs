@@ -73,6 +73,23 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = path.resolve(path.dirname(__filename), '..');
 const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+// Counterfactuals start from the same empty queue. No requests may disappear while draining.
+const { observe, restore } = await import('../examples/cache-queue/model.js');
+const spike = { rate: 100, time: 3, sustained: false };
+assert.equal(observe({ ...spike, mode: 'read' }).cached, 270);
+assert.equal(observe({ ...spike, mode: 'write' }).rejected, 180);
+assert.equal(observe({ ...spike, mode: 'queue' }).pending, 180);
+for (const [time, pending] of [[5, 300], [8, 180], [12.5, 0], [15, 0]]) {
+  const snapshot = observe({ ...spike, mode: 'queue', time });
+  assert.equal(snapshot.pending, pending);
+  assert.equal(snapshot.serviced + snapshot.pending, 500);
+}
+assert.equal(observe({ ...spike, mode: 'queue', time: 15, sustained: true }).pending, 900);
+assert.deepEqual(restore('?mode=queue&rate=110&sustained=1&t=7.5'),
+  { mode: 'queue', rate: 110, sustained: true, time: 7.5 });
+assert.deepEqual(restore('?mode=bad&rate=Infinity&t=-9'),
+  { mode: 'read', rate: 100, sustained: false, time: 0 });
+
 const expectedProfiles = ['primer-lesson', 'mechanical-3d', 'field-math', 'sandbox-direct'];
 
 // Minimal pure-JS DOM harness scoped strictly inside `withMockDocument(fn)` for Node tests

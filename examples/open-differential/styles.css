@@ -149,3 +149,11 @@ h1 {
   .act-copy { grid-template-columns: auto; gap: 0.2rem; }
   .timeline-dock { flex-wrap: wrap; min-width: 0; }
 }
+
+.quick-ice {display:none}
+@media (max-width:900px){
+  .artboard-shell > .stage-pane {grid-template-rows:clamp(255px,40vw,450px) auto auto}
+  .quick-ice {display:flex;align-items:center;justify-content:space-between;padding:6px 12px;border-top:1px solid var(--line)}
+  .quick-ice button {font:inherit;background:var(--navy);color:white;border:0;border-radius:6px;padding:8px 12px;cursor:pointer}
+  .quick-ice output {font:600 1.05rem var(--font-mono);color:var(--force-ink)}
+}

@@ -31,4 +31,4 @@
 ## 交付给 Step 1
 
 - 用 `[Verbatim / Measured]`、`[Canonical]`、`[Pedagogical Scale]` 标明关键参数与比例的依据。保留来源，比例夸张写在标尺或图注中，证据缺口写成明确假设。
-- 留下核心认知钩子、控制方程与参数、部件和自由度、可测失效边界校验，以及 `mechanical-3d`、`field-math`、`sandbox-direct` 之一和所选布局、皮肤。原生真源和载体见 [fidelity-isomorphism.md](fidelity-isomorphism.md) 与 [topic-fit.md](topic-fit.md)。
+- 留下核心认知钩子、控制方程与参数、部件和自由度、可测失效边界校验，以及引导课 `primer-lesson` 或工作台 `mechanical-3d`、`field-math`、`sandbox-direct` 之一和所选布局、皮肤。原生真源和载体见 [fidelity-isomorphism.md](fidelity-isomorphism.md) 与 [topic-fit.md](topic-fit.md)。
