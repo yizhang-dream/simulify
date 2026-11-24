@@ -19,6 +19,7 @@ export async function mountScene(canvas) {
 
   const matteBase = mat(0xece2ce, 0.84, 0.0);
   const matteBaseTrim = mat(0xd8cab1, 0.86, 0.0);
+  const mattePath = mat(0xdcd0ba, 0.82);
   const matteSlate = mat(0x3a5278, 0.56, 0.0);
   const matteSlateTop = mat(0x56739e, 0.52, 0.0);
   const matteTeal = mat(0x2d8a7e, 0.52, 0.0);
