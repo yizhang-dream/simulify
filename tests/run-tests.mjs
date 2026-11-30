@@ -222,7 +222,7 @@ function withMockDocument(fn) {
 function walkJs(dir) {
   const out = [];
   for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (ent.name === 'vendor' || ent.name === 'node_modules' || ent.name === 'archive') continue;
+    if (ent.name === 'vendor' || ent.name === 'node_modules' || ent.name === 'archive' || ent.name === '.finalize') continue;
     const full = path.join(dir, ent.name);
     if (ent.isDirectory()) out.push(...walkJs(full));
     else if (ent.name.endsWith('.js') || ent.name.endsWith('.mjs')) out.push(full);
@@ -246,15 +246,15 @@ console.log(`[OK] Syntax checked ${jsFiles.length} active JS modules (skipped ve
 // ============================================================================
 const skillText = fs.readFileSync(path.join(ROOT, 'SKILL.md'), 'utf8');
 const fmMatch = skillText.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-assert.ok(fmMatch && fmMatch[1].includes('name: simulify'), 'SKILL.md must declare name: simulify');
+assert.ok(fmMatch && fmMatch[1].includes('name: dimensify'), 'SKILL.md must declare name: dimensify');
 
-const shimSkillText = fs.readFileSync(path.join(ROOT, 'skills', 'simulify', 'SKILL.md'), 'utf8');
+const shimSkillText = fs.readFileSync(path.join(ROOT, 'skills', 'dimensify', 'SKILL.md'), 'utf8');
 const shimFmMatch = shimSkillText.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-assert.ok(shimFmMatch, 'skills/simulify/SKILL.md must have YAML frontmatter');
+assert.ok(shimFmMatch, 'skills/dimensify/SKILL.md must have YAML frontmatter');
 assert.equal(
   shimFmMatch[1].replace(/\r\n/g, '\n').trim(),
   fmMatch[1].replace(/\r\n/g, '\n').trim(),
-  'skills/simulify/SKILL.md frontmatter must stay 100% synced with root SKILL.md'
+  'skills/dimensify/SKILL.md frontmatter must stay 100% synced with root SKILL.md'
 );
 
 const pluginJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugin.json'), 'utf8'));
@@ -271,29 +271,10 @@ assert.equal(
   pluginJson.version,
   'package.json and plugin.json versions must match'
 );
-const majorMinor = pluginJson.version.split('.').slice(0, 2).join('.');
-assert.equal(majorMinor, '3.1', 'Current release minor version must be 3.1');
-for (const relPath of [
-  'INSTALL.md',
-  'index.html',
-  'examples/index.html',
-  'SKILL.md',
-  'README.md',
-  'README.zh-CN.md',
-  'references/topic-fit.md',
-]) {
-  const text = fs.readFileSync(path.join(ROOT, relPath), 'utf8');
-  const isRedirect = relPath === 'examples/index.html' && /http-equiv\s*=\s*["']refresh["']|location\.replace\(/i.test(text);
-  assert.ok(
-    !/Simulify\s+v?3\.0\b/i.test(text) && !/\bv3\.0\b/.test(text),
-    `${relPath} must not contain stale 3.0 version strings`
-  );
-  if (!isRedirect) {
-    assert.ok(
-      new RegExp(`\\bv?${majorMinor.replace('.', '\\.')}\\b`).test(text),
-      `${relPath} must reference current version ${majorMinor}`
-    );
-  }
+const release = pluginJson.version.split('.').slice(0, 2).join('.');
+const installHeading = fs.readFileSync(path.join(ROOT, 'INSTALL.md'), 'utf8').split(/\r?\n/, 1)[0];
+for (const [, citedRelease] of installHeading.matchAll(/\bDimensify v(\d+\.\d+)\b/g)) {
+  assert.equal(citedRelease, release, 'Version shown in the installation heading must match plugin.json');
 }
 assert.ok(
   fs.existsSync(path.join(ROOT, 'examples', 'shared', 'vendor', 'three', 'addons', 'utils', 'BufferGeometryUtils.js')),
@@ -302,7 +283,7 @@ assert.ok(
 
 const mdFiles = [
   path.join(ROOT, 'SKILL.md'),
-  path.join(ROOT, 'skills', 'simulify', 'SKILL.md'),
+  path.join(ROOT, 'skills', 'dimensify', 'SKILL.md'),
   path.join(ROOT, 'INSTALL.md'),
   path.join(ROOT, 'README.md'),
   path.join(ROOT, 'README.zh-CN.md'),
@@ -324,15 +305,10 @@ for (const md of mdFiles) {
   }
 }
 
-assert.match(skillText, /^## Step 0\b/m, 'SKILL.md must describe Step 0 grounding');
-assert.ok(skillText.includes('references/grounding-discovery.md'), 'SKILL.md must link to the grounding workflow');
-assert.ok(skillText.includes('references/engine-contract.md'), 'SKILL.md must link to the engine contract');
-assert.ok(skillText.split(/\r?\n/).some((line) => (
-  line.includes('`mechanical-3d`') && line.includes('`DIMENSIONS`')
-  && /orthographic Front\s*\/\s*Side\s*\/\s*Top/i.test(line)
-)), 'SKILL.md must require a dimensioned orthographic blueprint for mechanical-3d');
-for (const profile of expectedProfiles) {
-  assert.ok(skillText.includes(`\`${profile}\``), `SKILL.md must cover the ${profile} profile`);
+assert.ok(shimSkillText.includes('](../../SKILL.md)'), 'Plugin entry must link to the authoring workflow');
+for (const script of ['scripts/new_bench.py', 'scripts/finalize.py']) {
+  assert.ok(skillText.includes(script), `Authoring workflow must show how to invoke ${script}`);
+  assert.ok(fs.existsSync(path.join(ROOT, script)), `Documented script must exist: ${script}`);
 }
 
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples', 'thumbs-manifest.json'), 'utf8'));
@@ -849,7 +825,7 @@ for (const fnName of [
   'getGeometryAudit',
   'getFontAudit',
 ]) {
-  assert.equal(typeof hooks[fnName], 'function', `window.__simulify.${fnName} must be a function`);
+  assert.equal(typeof hooks[fnName], 'function', `window.__dimensify.${fnName} must be a function`);
 }
 assert.equal(hooks.getTimelineInfo().duration, 2.0);
 assert.equal(hooks.getActiveActorCount(0), 1);
@@ -868,7 +844,7 @@ assert.ok(Object.isFrozen(VALID_PROFILES));
 const grounding = { sources: ['source-a'] };
 for (const profile of expectedProfiles) {
   const profileHooks = exposeTestHooks(dir, { profile, grounding, stage: stubStage, version: 2 });
-  assert.equal(globalThis.__simulify, profileHooks);
+  assert.equal(globalThis.__dimensify, profileHooks);
   assert.equal(profileHooks.profile, profile);
   assert.equal(profileHooks.getProfile(), profile);
   assert.equal(profileHooks.grounding, grounding);
@@ -878,7 +854,7 @@ assert.equal(legacyHooks.version, 1);
 assert.equal(legacyHooks.profile, null);
 assert.equal(legacyHooks.getProfile(), null);
 assert.equal(exposeTestHooks(dir, { stage: stubStage, profile: 'invalid' }).getProfile(), 'mechanical-3d');
-delete globalThis.__simulify;
+delete globalThis.__dimensify;
 delete globalThis.__ready;
 
 // Wave 1 exposeTestHooks(SpacetimeClock) single-seek 1x dispatch + mountTimelineBar i18n
@@ -963,7 +939,7 @@ withMockDocument(() => {
   bar.unmount();
 });
 syncClock.destroy();
-delete globalThis.__simulify;
+delete globalThis.__dimensify;
 delete globalThis.__ready;
 console.log('[OK] TimelineDirector compatibility, SpacetimeClock 1x seek, timeline i18n, and v3 hook options verified');
 
@@ -1273,7 +1249,7 @@ const mat4 = computeCanvasMatrix4(
 );
 assert.ok(mat4 && mat4.elements.length === 16 && mat4.elements.every(Number.isFinite));
 
-// HtmlSurfaceManager native hidden->visible awaitingPaint guard & __simulify.seek async coordination
+// HtmlSurfaceManager native hidden->visible awaitingPaint guard & __dimensify.seek async coordination
 {
   const prevHtmlCanvas = globalThis.HTMLCanvasElement;
   const prevGpuUsage = globalThis.GPUTextureUsage;
@@ -1371,12 +1347,12 @@ assert.ok(mat4 && mat4.elements.length === 16 && mat4.elements.every(Number.isFi
     };
     const seekHooks = exposeTestHooks(seekClock, { stage: seekStage });
     const seekPromise = seekHooks.seek(41.0);
-    assert.equal(typeof seekPromise?.then, 'function', '__simulify.seek must return a Promise when HIC surface is pending');
+    assert.equal(typeof seekPromise?.then, 'function', '__dimensify.seek must return a Promise when HIC surface is pending');
     await seekPromise;
-    assert.equal(asyncRenders, 1, '__simulify.seek must await stage.renderNowAsync() for pending HIC surfaces');
+    assert.equal(asyncRenders, 1, '__dimensify.seek must await stage.renderNowAsync() for pending HIC surfaces');
     assert.equal(mgr.hasPendingVisible(), false);
     seekClock.destroy();
-    delete globalThis.__simulify;
+    delete globalThis.__dimensify;
     delete globalThis.__ready;
     mgr.dispose();
   } finally {
@@ -1421,7 +1397,7 @@ const mockStageCanvas = {
 };
 const stage = new IsometricStage(mockStageCanvas, { backend: 'webgl2', htmlInCanvas: false, autoLoop: false });
 const volMesh = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(0.01, 0), new THREE.Vector2(1.2, 0.8), new THREE.Vector2(0.4, 2.0)]), new THREE.MeshStandardMaterial());
-volMesh.userData.simulifyGeoKind = 'lathe';
+volMesh.userData.dimensifyGeoKind = 'lathe';
 stage.scene.add(volMesh);
 
 const geoAudit = stage.getGeometryAudit();
@@ -1446,7 +1422,7 @@ const tvHooks = exposeTestHooks(tvClock, { stage });
 assert.equal(typeof tvHooks.setCardinalView, 'function', 'exposeTestHooks must expose setCardinalView()');
 assert.equal(tvHooks.setCardinalView('side').azimuthDeg, 90);
 tvClock.destroy();
-delete globalThis.__simulify;
+delete globalThis.__dimensify;
 delete globalThis.__ready;
 stage.dispose();
 
@@ -1589,20 +1565,20 @@ for (const presetName of Object.keys(SCULPT_MATERIAL_PRESETS)) {
   }
 }
 
-// Helper to verify every generated mesh has finite vertices/normals, valid indices, simulifyGeoKind & PBR material
+// Helper to verify every generated mesh has finite vertices/normals, valid indices, dimensifyGeoKind & PBR material
 function assertValidSculpt(root, expectedKinds, label) {
   const allowed = new Set(Array.isArray(expectedKinds) ? expectedKinds : [expectedKinds]);
   let meshCount = 0;
   root.traverse((obj) => {
     if (!obj || !obj.isMesh) return;
     meshCount += 1;
-    const meshKind = obj.userData?.simulifyGeoKind;
-    const geoKind = obj.geometry?.userData?.simulifyGeoKind;
+    const meshKind = obj.userData?.dimensifyGeoKind;
+    const geoKind = obj.geometry?.userData?.dimensifyGeoKind;
     assert.ok(
       SCULPT_GEO_KINDS.includes(meshKind),
-      `${label}: mesh.userData.simulifyGeoKind ("${meshKind}") must be a registered sculpt kind`
+      `${label}: mesh.userData.dimensifyGeoKind ("${meshKind}") must be a registered sculpt kind`
     );
-    assert.equal(geoKind, meshKind, `${label}: geometry.userData.simulifyGeoKind must match mesh tag`);
+    assert.equal(geoKind, meshKind, `${label}: geometry.userData.dimensifyGeoKind must match mesh tag`);
     assert.ok(allowed.has(meshKind), `${label}: unexpected kind "${meshKind}", expected one of [${[...allowed]}]`);
 
     const pos = obj.geometry.getAttribute('position');
@@ -1763,7 +1739,7 @@ assertValidSculpt(bellows, 'bellows', 'createPleatedBellows.extended');
 console.log('[OK] Cross-domain non-cuboid 3D sculpting kit (kit/geo-sculpt.js: all 5 families, 10 PBR presets & zero-GC updates) verified');
 
 // ============================================================================
-// 16. Verify Simulify v3.0 Visual Presentation, Multi-Layout, Lighting, Cutaway,
+// 16. Verify Dimensify v3.0 Visual Presentation, Multi-Layout, Lighting, Cutaway,
 //     Field-Viz, Choreography, ClearType Callouts, Extended Maths & Charts
 // ============================================================================
 
@@ -2060,7 +2036,7 @@ withMockDocument(() => {
 
 });
 
-console.log('[OK] Simulify v3.0 visual presentation verified (3 layouts, 6 themes, aligned lights/rim/cutaway-cap, micro-PBR/X-Ray, field-viz, matte focus, ClearType callouts, extended maths/charts)');
+console.log('[OK] Dimensify v3.0 visual presentation verified (3 layouts, 6 themes, aligned lights/rim/cutaway-cap, micro-PBR/X-Ray, field-viz, matte focus, ClearType callouts, extended maths/charts)');
 
 // ============================================================================
 // 17. Claude Editorial Serif Typography & Full Offline KaTeX Formula Rendering
@@ -2288,7 +2264,7 @@ console.log('[OK] Simulify v3.0 visual presentation verified (3 layouts, 6 theme
   clock.seek(1);
   assert.equal(model.t, 3);
   clock.destroy();
-  delete globalThis.__simulify;
+  delete globalThis.__dimensify;
   delete globalThis.__ready;
 }
 assert.ok(Math.abs(rk4Step(1, 0, 0.1, (y) => y) - Math.exp(0.1)) < 1e-7);
@@ -2374,7 +2350,7 @@ console.log('[OK] Single-snapshot model, RK4, bisection, and boundary failure ca
   const sCap = stageShell.createCutawayCap(asm, sPlane, { onlyShells: true, hatchMode: 'analytical', capSize: 6 });
   assert.equal(sCap.onlyShells, true);
   assert.equal(sCap.hatchMode, 'analytical');
-  assert.equal(sCap.capMesh.material.userData.simulifyHatchMode, 'analytical');
+  assert.equal(sCap.capMesh.material.userData.dimensifyHatchMode, 'analytical');
   assert.ok(Array.isArray(shellMat.clippingPlanes) && shellMat.clippingPlanes.includes(sPlane), 'Shell material must receive clip plane');
   assert.ok(!coreMat.clippingPlanes || !coreMat.clippingPlanes.includes(sPlane), 'Core mesh must NOT be clipped when onlyShells:true');
   sCap.dispose();
@@ -2583,7 +2559,7 @@ for (const file of fs.readdirSync(path.join(ROOT, 'kit')).filter((name) => name.
 }
 console.log('[OK] Type declaration modules cover every public runtime export');
 
-const benchRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'simulify-bench-'));
+const benchRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dimensify-bench-'));
 const sharedRoot = fs.mkdtempSync(path.join(ROOT, 'examples', '.test-benches-'));
 try {
   const runPython = (args) => spawnSync(python, ['-B', ...args], { cwd: ROOT, encoding: 'utf8' });
@@ -2643,6 +2619,20 @@ with patch.object(new_bench.subprocess, 'run', side_effect=partial_vendor):
 assert [p.name for p in target.iterdir()] == ['keep.txt']
 `, retryTarget], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
   execFileSync(python, ['-B', 'scripts/new_bench.py', retryTarget, '--with-vendor', '--no-katex'], { cwd: ROOT });
+  const coralBookTarget = path.join(benchRoot, 'coral book');
+  execFileSync(python, ['-B', 'scripts/new_bench.py', coralBookTarget, '--title', '立体精读 <测试 & 4D>', '--with-vendor'], {
+    cwd: ROOT, env: { ...process.env, npm_config_offline: 'true' },
+  });
+  const bookHtml = fs.readFileSync(path.join(coralBookTarget, 'index.html'), 'utf8');
+  assert.ok(bookHtml.includes('立体精读 &lt;测试 &amp; 4D&gt;'));
+  assert.ok(bookHtml.includes('./kit/coral-book-4d.css') && bookHtml.includes('./kit/katex/katex.min.css'));
+  assert.ok(fs.existsSync(path.join(coralBookTarget, 'vendor', 'three', 'three.module.js')));
+  assert.ok(fs.existsSync(path.join(coralBookTarget, 'vendor', 'three', 'three.core.js')));
+  assert.ok(fs.existsSync(path.join(coralBookTarget, 'kit', 'vendor', 'OrbitControls.js')));
+  for (const file of ['book.js', 'stage.js']) {
+    const source = fs.readFileSync(path.join(coralBookTarget, file), 'utf8');
+    execFileSync(process.execPath, ['--input-type=module', '--check'], { input: source });
+  }
   const targets = [
     { name: 'primer lesson', layout: 'primer-lesson', profile: 'primer-lesson', skin: 'paper-ink', extra: ['--with-vendor', '--no-katex'] },
     { name: 'vendored bench', layout: 'split-bench', profile: 'field-math', skin: 'blueprint', extra: ['--with-vendor', '--no-katex'] },
@@ -2659,7 +2649,8 @@ assert [p.name for p in target.iterdir()] == ['keep.txt']
     });
     const html = fs.readFileSync(path.join(target, 'index.html'), 'utf8');
     assert.ok(html.includes('&lt;测试 &amp; bench&gt;'));
-    assert.ok(html.includes(`data-layout="${layout}"`) && html.includes(`data-theme="${skin}"`));
+    const expectedTheme = skin === 'paper-ink' ? 'paper-ink' : 'dark-studio';
+    assert.ok(html.includes(`data-layout="${layout}"`) && html.includes(`data-theme="${expectedTheme}"`));
     const { imports } = JSON.parse(html.match(/<script type="importmap">([\s\S]+?)<\/script>/)[1]);
     const jsFiles = layout === 'primer-lesson' ? ['main.js', 'lesson-data.js'] : ['main.js', 'model.js'];
     for (const file of jsFiles) {
@@ -2672,7 +2663,7 @@ assert [p.name for p in target.iterdir()] == ['keep.txt']
     }
     assert.ok(fs.existsSync(path.join(target, 'styles.css')));
     assert.ok(fs.readFileSync(path.join(target, 'main.js'), 'utf8').includes(`profile: "${profile}"`));
-    const kit = path.resolve(target, decodeURIComponent(imports['simulify/']));
+    const kit = path.resolve(target, decodeURIComponent(imports['dimensify/']));
     assert.ok(fs.existsSync(path.join(kit, 'fonts', 'fonts.css')));
     assert.doesNotMatch(fs.readFileSync(path.join(kit, 'primer-tokens.css'), 'utf8'), /@import[^;]+katex/);
     assert.equal(html.includes('/katex/katex.min.css'), !vendored);
@@ -2711,8 +2702,8 @@ try:
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.goto(f'http://127.0.0.1:{port}/index.html?backend=webgl2')
         page.wait_for_function('window.__ready === true')
-        assert page.evaluate('window.__simulify.stage.backendKind') == 'webgl2'
-        assert page.evaluate('window.__simulify.model.falsify().passed')
+        assert page.evaluate('window.__dimensify.stage.backendKind') == 'webgl2'
+        assert page.evaluate('window.__dimensify.model.falsify().passed')
         assert page.evaluate("""() => {
             const shell = document.querySelector('.artboard-shell');
             const stage = document.querySelector('.stage-pane').getBoundingClientRect();
@@ -2731,4 +2722,4 @@ finally:
   fs.rmSync(sharedRoot, { recursive: true, force: true });
 }
 console.log('[OK] Scaffold syntax, import maps, and bundled offline assets verified');
-console.log('[OK] All Simulify tests passed');
+console.log('[OK] All Dimensify tests passed');

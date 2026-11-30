@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>网格世界的概率流 · Dimensify 立体精读</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../kit/katex/katex.min.css">
+  <link rel="stylesheet" href="../../kit/coral-book-4d.css">
+  <script type="importmap">{
+    "imports": {
+      "three": "../shared/vendor/three/three.module.js",
+      "katex": "../../kit/katex/katex.mjs"
+    }
+  }</script>
+</head>
+<body>
+  <main id="book"></main>
+  <script type="module">
+    import { mountCoralBook } from '../../kit/coral-book-4d.js';
+    import { book } from './book.js';
+    window.coralBook = mountCoralBook(document.querySelector('#book'), book);
+  </script>
+</body>
+</html>

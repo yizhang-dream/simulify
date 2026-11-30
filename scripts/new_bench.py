@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a minimal Simulify 3D bench. Serve the bench and its assets over HTTP."""
+"""Create a minimal Dimensify 3D bench. Serve the bench and its assets over HTTP."""
 import argparse
 import functools
 import http.server
@@ -15,9 +15,20 @@ from urllib.parse import quote, unquote, urlsplit
 
 from setup_vendor import REPO_ROOT
 
-PROFILES = ("primer-lesson", "mechanical-3d", "field-math", "sandbox-direct")
-LAYOUTS = ("primer-lesson", "fullbleed-hud", "split-bench", "ab-compare")
-SKINS = ("paper-ink", "dark-studio", "bio-cutaway", "blueprint", "monochrome-print", "obsidian-gallery")
+PROFILES = ("book", "lesson", "workbench")
+PROFILE_ALIASES = {
+    "coral-book": "book", "coral-book-4d": "book",
+    "primer-lesson": "lesson", "mechanical-3d": "workbench",
+    "field-math": "workbench", "sandbox-direct": "workbench",
+}
+PROFILE_LAYOUTS = {"book": "coral-book", "lesson": "primer-lesson", "workbench": "fullbleed-hud"}
+RUNTIME_PROFILES = {"book": "coral-book-4d", "lesson": "primer-lesson", "workbench": "mechanical-3d"}
+LOOKS = {"tactile": "paper-ink", "studio": "dark-studio"}
+LOOK_ALIASES = {
+    "paper-ink": "tactile", "monochrome-print": "tactile",
+    "dark-studio": "studio", "bio-cutaway": "studio",
+    "blueprint": "studio", "obsidian-gallery": "studio",
+}
 
 PRIMER_LESSON_DATA = """export const COURSE = {
   title: TITLE_JSON,
@@ -41,8 +52,14 @@ PRIMER_LESSON_DATA = """export const COURSE = {
           icon: '①',
           summary: '先清空干扰，只把最核心的载体摆到桌面上，看清它的基本结构。',
           steps: [
-            { id: 'base', title: '铺设底座', icon: '▭', cue: '底座决定整个系统的承载边界。', durationMs: 2200 },
-            { id: 'core', title: '放置核心块', icon: '◆', cue: '引入第一个主角模块，观察它与底座的关系。', durationMs: 2200 },
+            {
+              id: 'base', title: '铺设底座', icon: '▭', cue: '底座决定整个系统的承载边界。', durationMs: 2200,
+              pins: [{ id: 'base', label: '核心底座', worldPos: [0, 0.36, 0], offset: [56, -48] }],
+            },
+            {
+              id: 'core', title: '放置核心块', icon: '◆', cue: '引入第一个主角模块，观察它与底座的关系。', durationMs: 2200,
+              pins: [{ id: 'core', label: '主角模块', offset: [58, -42] }],
+            },
           ],
           explain: [
             '把复杂系统拆成第一步能看懂的最小载体，先立住直觉，再逐步加变量。',
@@ -64,8 +81,14 @@ PRIMER_LESSON_DATA = """export const COURSE = {
           icon: '②',
           summary: '加上驱动条件后，观察状态如何在模块之间传递。',
           steps: [
-            { id: 'signal', title: '接入输入流', icon: '→', cue: '输入到达核心模块，触发状态转换。', durationMs: 2200 },
-            { id: 'output', title: '输出稳态结果', icon: '✓', cue: '系统完成一次完整闭环。', durationMs: 2200 },
+            {
+              id: 'signal', title: '接入输入流', icon: '→', cue: '输入到达核心模块，触发状态转换。', durationMs: 2200,
+              pins: [{ id: 'signal', label: '输入信号', offset: [48, -46], tone: 'accent' }],
+            },
+            {
+              id: 'output', title: '输出稳态结果', icon: '✓', cue: '系统完成一次完整闭环。', durationMs: 2200,
+              pins: [{ id: 'signal', label: '输出结果', offset: [48, -46], tone: 'accent' }],
+            },
           ],
           explain: [
             '把抽象因果映射成看得见的立体流向或几何形变，读者不需要背诵术语也能一眼看穿机制。',
@@ -81,10 +104,12 @@ PRIMER_LESSON_DATA = """export const COURSE = {
 """
 
 PRIMER_MAIN = """import * as THREE from 'three';
-import { IsometricStage } from 'simulify/stage-3d.js';
-import { DioramaAnimator, mountPrimerLesson } from 'simulify/primer-lesson.js';
-import { exposeTestHooks } from 'simulify/timeline-director.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { IsometricStage } from 'dimensify/stage-3d.js';
+import { DioramaAnimator, mountPrimerLesson } from 'dimensify/primer-lesson.js';
+import { exposeTestHooks } from 'dimensify/timeline-director.js';
 import { COURSE } from './lesson-data.js';
+import { solve } from './model.js';
 
 const shell = mountPrimerLesson(document.querySelector('#app'), {
   ...COURSE,
@@ -98,13 +123,11 @@ const stage = await IsometricStage.create(shell.canvas, {
   azimuth: 38 * Math.PI / 180,
   elevation: 31 * Math.PI / 180,
 });
-shell.attachStage(stage);
-
 const root = new THREE.Group();
 stage.scene.add(root);
 
 const base = new THREE.Mesh(
-  new THREE.BoxGeometry(3.8, 0.36, 2.8),
+  new RoundedBoxGeometry(3.8, 0.36, 2.8, 3, 0.04),
   new THREE.MeshStandardMaterial({ color: 0xe6dcc8, roughness: 0.78, metalness: 0.04 }),
 );
 base.position.set(0, 0.18, 0);
@@ -127,6 +150,15 @@ badge.castShadow = true;
 
 root.add(base, core, badge);
 stage.fitShadowFrustum(root);
+for (const { steps = [] } of COURSE.lessons[0].stages) {
+  for (const { pins = [] } of steps) {
+    for (const pin of pins) {
+      if (pin.id === 'core') pin.worldPos = () => core.position.toArray();
+      if (pin.id === 'signal') pin.worldPos = () => badge.position.toArray();
+    }
+  }
+}
+shell.attachStage(stage);
 
 const anim = new DioramaAnimator()
   .trackPresence('core', core, { lift: 0.42, duration: 0.45, initial: false })
@@ -134,20 +166,13 @@ const anim = new DioramaAnimator()
   .trackScalar('badgeX', -1.15, { speed: 7.5 });
 
 function applySceneState(state, { immediate = false } = {}) {
-  const showCore = state.stageIndex > 0 || state.stepIndex >= 1;
-  const showAction = state.stageIndex >= 1;
+  const { showCore, showAction, badgeX } = solve(state);
   anim.setPresent('core', showCore);
   anim.setPresent('badge', showAction);
-  anim.setScalar('badgeX', state.stepIndex >= 1 ? 1.25 : -1.15);
+  anim.setScalar('badgeX', badgeX);
   if (immediate) anim.snap();
   badge.position.x = anim.getScalar('badgeX');
 
-  const pin = !showCore
-    ? { id: 'base', label: '核心底座', worldPos: [0, 0.42, 0], offset: [56, -48] }
-    : !showAction
-      ? { id: 'core', label: '主角模块', worldPos: [0, 1.55, 0], offset: [58, -42] }
-      : { id: 'signal', label: state.stepIndex >= 1 ? '输出结果' : '输入信号', worldPos: [badge.position.x, 1.45, 0], offset: [48, -46], tone: 'accent' };
-  shell.setPins([pin]);
   stage.requestRender();
 }
 
@@ -174,6 +199,10 @@ exposeTestHooks({
   profile: PROFILE,
   stage,
   lessonShell: shell,
+  getActiveActorCount(t) {
+    const { showCore, showAction } = solve(t === undefined ? shell.getState() : {}, t);
+    return 1 + Number(showCore) + Number(showAction);
+  },
   onSeek() {
     anim.snap();
     badge.position.x = anim.getScalar('badgeX');
@@ -206,28 +235,46 @@ PRIMER_LESSON_MD = """# {title} — 课案（Lesson Script）
 - **提示（避坑）**：
 """
 
-MODEL = """import { createSimModel } from 'simulify/model-core.js';
+PRIMER_MODEL = """import { COURSE } from './lesson-data.js';
+
+const frames = COURSE.lessons[0].stages.flatMap((stage, stageIndex) =>
+  stage.steps.map((step, stepIndex) => ({ stageIndex, stepIndex, duration: step.durationMs / 1000 })),
+);
+export const DURATION = frames.reduce((sum, frame) => sum + frame.duration, 0);
+
+export function solve(params, t = 0) {
+  let end = 0;
+  const frame = frames.find((frame) => t <= (end += frame.duration)) ?? frames.at(-1);
+  const { stageIndex, stepIndex } = params.stageIndex === undefined ? frame : params;
+  return {
+    showCore: stageIndex > 0 || stepIndex >= 1,
+    showAction: stageIndex >= 1,
+    badgeX: stepIndex >= 1 ? 1.25 : -1.15,
+  };
+}
+"""
+
+DEFAULT_ROTOR_SPEED = 0.25
+
+MODEL = """import { createSimModel } from 'dimensify/model-core.js';
+
+export const DURATION = 4;
+const DEFAULT_SPEED = DEFAULT_ROTOR_SPEED;
 
 export function createModel(clock) {
   return createSimModel({
     clock,
-    params: { speed: Math.PI / 2 },
-    solve: ({ speed }, t) => ({ angle: speed * t, markerVisible: t >= 1 }),
+    params: { speed: DEFAULT_SPEED },
+    solve: ({ speed }, t) => ({ angle: 2 * Math.PI * speed * t, markerVisible: t >= 1 }),
     falsifyCases: [{
       name: 'A stopped rotor keeps its initial orientation',
-      t: [0.5, 1, 4],
-      params: { speed: 0 },
-      check: (_base, stopped) => Math.abs(stopped.angle) < 1e-9,
-    }, {
-      name: 'The default rotor returns to its initial orientation after four seconds',
       run(evaluate) {
-        const atStart = evaluate(0);
-        const atPeriod = evaluate(4);
-        const slower = evaluate(4, { speed: Math.PI / 3 });
-        const distance = (a, b) => Math.hypot(Math.cos(a) - Math.cos(b), Math.sin(a) - Math.sin(b));
-        const baseMetric = distance(atStart.angle, atPeriod.angle);
-        const mutantMetric = distance(atStart.angle, slower.angle);
-        return { passed: baseMetric < 1e-9 && mutantMetric > 0.5, baseMetric, mutantMetric };
+        const baseMetric = evaluate(1).angle;
+        const baselineStopped = baseMetric === 0;
+        const mutantMetric = evaluate(1, { speed: baselineStopped ? DEFAULT_SPEED : 0 }).angle;
+        const stopped = baselineStopped ? baseMetric : mutantMetric;
+        const moving = baselineStopped ? mutantMetric : baseMetric;
+        return { passed: stopped === 0 && moving > 0, baseMetric, mutantMetric };
       },
     }],
   });
@@ -235,12 +282,12 @@ export function createModel(clock) {
 """
 
 MAIN = """import * as THREE from 'three';
-import { IsometricStage } from 'simulify/stage-3d.js';
-import { SpacetimeClock } from 'simulify/spacetime.js';
-import { exposeTestHooks, mountTimelineBar } from 'simulify/timeline-director.js';
-import { createModel } from './model.js';
+import { IsometricStage } from 'dimensify/stage-3d.js';
+import { SpacetimeClock } from 'dimensify/spacetime.js';
+import { exposeTestHooks, mountTimelineBar } from 'dimensify/timeline-director.js';
+import { createModel, DURATION } from './model.js';
 
-const clock = new SpacetimeClock({ duration: 4 });
+const clock = new SpacetimeClock({ duration: DURATION });
 const model = createModel(clock);
 
 async function mountRotor(canvas, color) {
@@ -276,11 +323,18 @@ const live = await mountRotor(document.querySelector('#stage-canvas'), 0x278884)
 const referenceCanvas = document.querySelector('#reference-canvas');
 const reference = referenceCanvas && await mountRotor(referenceCanvas, 0x627caa);
 if (reference) live.stage.syncCameraWith(reference.stage);
+const speedInput = document.querySelector('#speed');
+const speedReadout = document.querySelector('#speed-value');
+const angleReadout = document.querySelector('#angle');
+speedInput.addEventListener('input', () => model.setParams({ speed: speedInput.valueAsNumber }));
+document.querySelector('#reset-speed').addEventListener('click', () => model.resetParams());
 model.subscribe((snapshot, params, t) => {
   live.update(snapshot);
   reference?.update(model.evaluate(t, { speed: params.speed / 2 }));
-  const readout = document.querySelector('#angle');
-  if (readout) readout.value = snapshot.angle.toFixed(2) + ' rad';
+  if (speedInput.valueAsNumber !== params.speed) speedInput.valueAsNumber = params.speed;
+  const speedLabel = params.speed.toFixed(2) + ' rev/s';
+  if (speedReadout.value !== speedLabel) speedReadout.value = speedLabel;
+  angleReadout.value = snapshot.angle.toFixed(2) + ' rad';
 });
 
 mountTimelineBar(document.querySelector('#transport'), clock, { lang: 'en', showStages: false });
@@ -296,6 +350,31 @@ exposeTestHooks({
 STYLES = """h1 {
   margin: 0;
   font: 600 clamp(1.2rem, 3vw, 2rem) var(--font-serif);
+}
+
+.bench-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  max-width: 100%;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+
+.bench-controls input {
+  width: 7rem;
+  min-height: 2rem;
+}
+
+.bench-controls button {
+  min-height: 2rem;
+}
+
+.bench-controls output {
+  font-variant-numeric: tabular-nums;
 }
 
 .bench-transport {
@@ -333,7 +412,7 @@ def make_html(title, layout, skin, kit, vendor, *, katex):
     title = escape(title)
     katex_link = f'\n  <link rel="stylesheet" href="{kit}/katex/katex.min.css">' if katex else ""
     imports = json.dumps({"imports": {
-        "simulify/": f"{kit}/",
+        "dimensify/": f"{kit}/",
         "three": f"{vendor}/three/three.webgpu.js",
         "three/webgpu": f"{vendor}/three/three.webgpu.js",
         "three/tsl": f"{vendor}/three/three.tsl.js",
@@ -359,6 +438,13 @@ def make_html(title, layout, skin, kit, vendor, *, katex):
 </body>
 </html>
 """
+    controls = f"""<div class="bench-controls">
+        <label for="speed">Speed</label>
+        <input id="speed" type="range" min="0" max="0.5" step="0.05" value="{DEFAULT_ROTOR_SPEED}">
+        <output id="speed-value" for="speed">{DEFAULT_ROTOR_SPEED:.2f} rev/s</output>
+        <button id="reset-speed" type="button">Reset speed</button>
+        <span>Angle <output id="angle" for="speed" aria-live="off">0.00 rad</output></span>
+      </div>"""
     canvas = '<canvas id="stage-canvas" class="stage-canvas" aria-label="Rotating ring"></canvas>'
     if layout == "ab-compare":
         stage = f"""<div class="ab-stage-grid">
@@ -369,7 +455,8 @@ def make_html(title, layout, skin, kit, vendor, *, katex):
     else:
         stage = f'<div class="stage-pane">{canvas}</div>'
         if layout == "split-bench":
-            stage += '\n    <aside class="split-aside"><label for="angle">Angle</label> <output id="angle"></output></aside>'
+            stage += f'\n    <aside class="split-aside">{controls}</aside>'
+            controls = ""
     heading_class = "hud-top-left" if layout == "fullbleed-hud" else "top-ribbon"
     return f"""<!doctype html>
 <html lang="en" data-theme="{skin}">
@@ -386,7 +473,10 @@ def make_html(title, layout, skin, kit, vendor, *, katex):
 </head>
 <body>
   <main class="artboard-shell" data-layout="{layout}">
-    <header class="{heading_class}"><h1>{title}</h1></header>
+    <header class="{heading_class}">
+      <h1>{title}</h1>
+      {controls}
+    </header>
     {stage}
     <div id="transport" class="bench-transport"></div>
   </main>
@@ -395,13 +485,262 @@ def make_html(title, layout, skin, kit, vendor, *, katex):
 """
 
 
+BOOK_STAGE = """import * as THREE from 'three';
+import {
+  CORAL_PALETTE, createCoralStage, createTextPlate, ramp,
+} from 'KIT_PATH/coral-book-4d.js';
+
+const NODES = [
+  { id: 'A', x: -2.2, z: 0, label: 'A' },
+  { id: 'B', x: 0.0, z: 0, label: 'B' },
+  { id: 'C', x: 2.2, z: 0, label: 'C' },
+];
+const STEPS = 2;
+const PHASES = ['展开弧线', '实体跃迁', '落点反馈', '柱体生长'];
+
+function solve(params) {
+  const r = Math.max(0.1, Math.min(1, params.rate));
+  const d0 = [1, 0, 0];
+  const d1 = [1 - r, r, 0];
+  const d2 = [(1 - r) * (1 - r), r * (1 - r) + (1 - r) * r, r * r];
+  return { rate: r, dists: [d0, d1, d2] };
+}
+
+export function createStage(host) {
+  let params = { rate: 0.7 };
+  let selected = -1;
+  const baseline = solve({ rate: 0.7 });
+  const stage = createCoralStage(host, { home: [0, 0.35, 0], offset: [5.8, 6.4, 8.8] });
+  const box = new THREE.BoxGeometry();
+  const cyl = new THREE.CylinderGeometry(0.42, 0.42, 1, 28);
+  const paperMat = stage.material({ cap: CORAL_PALETTE.paper, side: CORAL_PALETTE.paper, hatch: CORAL_PALETTE.coral });
+  const puckMat = stage.material({ cap: CORAL_PALETTE.puckCap, side: CORAL_PALETTE.paper, hatch: CORAL_PALETTE.coral });
+  const platform = stage.solid(stage.scene, box, paperMat);
+  platform.position.set(0, -0.26, 0);
+  platform.scale.set(6.9, 0.24, 2.7);
+
+  const tiles = NODES.map(n => {
+    const group = new THREE.Group();
+    group.position.set(n.x, 0, n.z);
+    stage.scene.add(group);
+    const tile = stage.solid(group, box, paperMat);
+    tile.position.y = 0.06;
+    tile.scale.set(1.85, 0.40, 1.85);
+    const pillar = stage.solid(group, box, paperMat);
+    const ghost = stage.solid(group, box, stage.ghostFill, stage.ghostEdge);
+    const label = createTextPlate(n.label, { anisotropy: stage.renderer.capabilities.getMaxAnisotropy() });
+    label.position.set(-0.42, 0.275, 0.56);
+    group.add(label);
+    return { group, tile, pillar, ghost };
+  });
+
+  const segments = 64;
+  const routes = [[0, 1], [1, 2]].map(([a, b]) => {
+    const p = NODES[a], q = NODES[b];
+    const curve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(p.x, 0.42, p.z),
+      new THREE.Vector3((p.x + q.x) / 2, 2.25, 0),
+      new THREE.Vector3(q.x, 0.42, q.z),
+    );
+    const tubeMat = new THREE.MeshBasicMaterial({ color: CORAL_PALETTE.coral, transparent: true });
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, segments, 0.035, 8, false), tubeMat);
+    const puck = stage.solid(stage.scene, cyl, puckMat);
+    const shadow = stage.dropShadow(stage.scene);
+    stage.scene.add(tube);
+    return { from: a, to: b, curve, tube, puck, shadow };
+  });
+
+  function evaluate(time, _action, ghost) {
+    const snap = solve(params);
+    const step = Math.min(STEPS - 1, Math.floor(time));
+    const u = time - step;
+    const drain = ramp(u, 0.20, 0.65);
+    const deposit = ramp(u, 0.68, 0.98);
+    const flight = ramp(u, 0.22, 0.65);
+    const airborne = drain - deposit;
+    const spring = Math.max(0, Math.min(1, (u - 0.65) / 0.17));
+    const start = snap.dists[step];
+    const end = snap.dists[step + 1];
+    const bStart = baseline.dists[step];
+    const bEnd = baseline.dists[step + 1];
+    const activeRoute = step;
+    const mass = start.map((v, i) => v * (1 - drain) + end[i] * deposit);
+    const base = ghost ? bStart.map((v, i) => v * (1 - drain) + bEnd[i] * deposit) : [0, 0, 0];
+    const phase = u < 0.22 ? 0 : u < 0.65 ? 1 : u < 0.82 ? 2 : 3;
+    return {
+      step, u, phase, phaseName: PHASES[phase],
+      mass, base, activeRoute, flight, airborne,
+      draw: ramp(u, 0, 0.22), opacity: 1 - ramp(u, 0.80, 1),
+      dip: -0.05 * Math.sin(2 * Math.PI * spring) * (1 - spring) ** 2 * 2,
+      notePos: [NODES[step + 1].x, 0.85 + 1.65 * end[step + 1], NODES[step + 1].z],
+      note: `${NODES[step + 1].id} = ${end[step + 1].toFixed(2)}`,
+      noteAlpha: ramp(u, 0.72, 0.82),
+      deckMass: mass.reduce((a, b) => a + b, 0),
+    };
+  }
+
+  const board = {
+    view: name => stage.view(name),
+    theme: dark => stage.theme(dark),
+    draw(frame, now, changed) {
+      const moved = stage.stepCamera(now);
+      if (!changed && !moved) return;
+      tiles.forEach((t, i) => {
+        const m = frame.mass[i], b = frame.base[i];
+        t.group.position.y = i === frame.activeRoute + 1 ? frame.dip : 0;
+        t.pillar.visible = m > 0.002;
+        t.pillar.scale.set(0.76, Math.max(0.001, 1.65 * m), 0.76);
+        t.pillar.position.set(0.10, 0.26 + t.pillar.scale.y / 2, -0.18);
+        t.ghost.visible = b > 0.002;
+        t.ghost.scale.set(0.94, Math.max(0.001, 1.65 * b), 0.94);
+        t.ghost.position.set(0.16, 0.26 + t.ghost.scale.y / 2, -0.26);
+      });
+      routes.forEach((r, idx) => {
+        const active = idx === frame.activeRoute;
+        const rings = active ? Math.floor(segments * frame.draw) : 0;
+        r.tube.geometry.setDrawRange(0, rings * 8 * 6);
+        r.tube.material.opacity = active ? frame.opacity : 0;
+        r.tube.visible = rings > 0 && frame.opacity > 0.001;
+        const size = active ? Math.cbrt(Math.max(0, frame.airborne)) : 0;
+        r.puck.visible = r.shadow.visible = size > 0.02;
+        if (r.puck.visible) {
+          r.curve.getPoint(frame.flight, r.puck.position);
+          r.puck.scale.set(0.66 * size, 0.42 * size, 0.66 * size);
+          const height = Math.max(0, r.puck.position.y - 0.26);
+          r.shadow.position.set(r.puck.position.x, 0.275, r.puck.position.z);
+          r.shadow.scale.setScalar((1.15 - 0.30 * height) * size);
+          r.shadow.material.opacity = Math.max(0.18, 0.85 - 0.32 * height);
+        }
+      });
+      stage.render();
+      stage.projectNote(frame.notePos, frame.note, frame.noteAlpha);
+    },
+  };
+
+  return {
+    duration: STEPS, board,
+    get snapshot() { return solve(params); },
+    setParams(patch) { params = { ...params, ...patch }; },
+    select(i) { selected = i; },
+    evaluate,
+    dispose() { stage.dispose(); },
+  };
+}
+"""
+
+BOOK_CONTENT = r"""import { createStage } from './stage.js';
+
+export const book = {
+  title: TITLE_JSON,
+  breadcrumb: '第 1 章 · 立体精读',
+  source: 'Dimensify CoralBook 4D · 可交互立体教材',
+  intro: '左侧保留完整推导与数值对照，右侧常驻真 3D+T 珊瑚斜线舞台，按四拍时间过程展开因果变化。',
+  createStage,
+  legend: [
+    { key: 'pillar', label: '节点状态' },
+    { key: 'transit', label: '在途传递' },
+  ],
+  tickLabels: ['t=0', 't=1', 't=2'],
+  sections: [
+    {
+      id: 'setup', number: '1.1', title: '结构与变量定义', figure: '三节点传递结构',
+      guide: '拖动旋转 · 滚轮缩放', time: 0,
+      html: String.raw`<p>用向量 \(d_k=(d_k(A), d_k(B), d_k(C))\) 表示第 \(k\) 拍三个节点承载的份额。左侧保留完整定义，右侧舞台同步呈现空间关系。</p>
+      <aside class="cb-definition"><strong>定义 1.1　单步转移比例</strong>
+      \[d_{k+1}(B)=r\,d_k(A)+(1-r)\,d_k(B),\qquad r\in[0.1,1].\]
+      <p>拖动行内滑块 <label class="cb-slider">传递率 r <input data-param="rate" type="range" min="0.1" max="1" step="0.05" value="0.7"><output>0.70</output></label> 并开启右侧 4D 鬼影对比，即可在同一时刻观察与基线 \(r=0.70\) 的分叉。</p></aside>`,
+    },
+    {
+      id: 'flow', number: '1.2', title: '四拍时间过程与数值核验', figure: '四拍因果展开（画弧→跃迁→回弹→起柱）',
+      guide: '点击表中任意时刻播放四拍过程', time: 1.45,
+      html: String.raw`<p>每次转移拆成四拍：先渐进画出 3D 珊瑚弧线，再让胶囊带着动态地面投影飞越，落地触发回弹后目标柱体才顺势升高。</p>
+      <div class="cb-table"><table data-table="distribution"><caption>表 1.1　各步分布</caption>
+      <thead><tr><th>步数</th><th>A</th><th>B</th><th>C</th></tr></thead>
+      <tbody>
+        <tr><th><button data-step="0">k = 0</button></th><td></td><td></td><td></td></tr>
+        <tr><th><button data-step="1">k = 1</button></th><td></td><td></td><td></td></tr>
+        <tr><th><button data-step="2">k = 2</button></th><td></td><td></td><td></td></tr>
+      </tbody></table></div>`,
+    },
+  ],
+  bind(reader, api) {
+    const rows = [...reader.querySelectorAll('[data-table="distribution"] tbody tr')];
+    const slider = reader.querySelector('[data-param="rate"]');
+    reader.addEventListener('input', e => {
+      if (e.target === slider) {
+        api.setParams({ rate: Number(slider.value) });
+        api.setGhost(true);
+      }
+    });
+    reader.addEventListener('click', e => {
+      const row = e.target.closest('[data-table="distribution"] tbody tr');
+      if (row) api.goToStep(row.sectionRowIndex);
+    });
+    let prev = -1;
+    return {
+      refresh(snap) {
+        slider.value = snap.rate;
+        slider.nextElementSibling.value = snap.rate.toFixed(2);
+        rows.forEach((tr, k) => snap.dists[k].forEach((v, j) => {
+          tr.cells[j + 1].textContent = v.toFixed(2);
+          tr.cells[j + 1].classList.toggle('nonzero', v > 0);
+        }));
+      },
+      time(t) {
+        const k = Math.min(rows.length - 1, Math.floor(t));
+        if (k === prev) return;
+        rows[prev]?.removeAttribute('aria-current');
+        rows[k]?.setAttribute('aria-current', 'step');
+        prev = k;
+      },
+    };
+  },
+};
+"""
+
+
+def make_book_html(title, kit, vendor, *, katex=True):
+    title_html = escape(title)
+    imports_map = {"three": f"{vendor}/three/three.module.js"}
+    katex_link = ""
+    if katex:
+        imports_map["katex"] = f"{kit}/katex/katex.mjs"
+        katex_link = f'\n  <link rel="stylesheet" href="{kit}/katex/katex.min.css">'
+    imports = json.dumps({"imports": imports_map}, indent=2)
+    return f"""<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{title_html} · Dimensify 立体精读</title>
+  <link rel="icon" href="data:,">{katex_link}
+  <link rel="stylesheet" href="{kit}/coral-book-4d.css">
+  <script type="importmap">{imports}</script>
+</head>
+<body>
+  <main id="book"></main>
+  <script type="module">
+    import {{ mountCoralBook }} from '{kit}/coral-book-4d.js';
+    import {{ book }} from './book.js';
+    window.coralBook = mountCoralBook(document.querySelector('#book'), book);
+  </script>
+</body>
+</html>
+"""
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target_dir", type=Path)
-    parser.add_argument("--title", default="Simulify bench")
-    parser.add_argument("--profile", choices=PROFILES, default=PROFILES[0])
-    parser.add_argument("--layout", choices=LAYOUTS, default=LAYOUTS[0])
-    parser.add_argument("--skin", choices=SKINS, default=SKINS[0])
+    parser.add_argument("--title", default="Dimensify bench")
+    parser.add_argument("--profile", metavar="{book,lesson,workbench}", default="book",
+                        help="Interactive 3D+T textbook (default), guided lesson, or workbench")
+    parser.add_argument("--layout", choices=("auto", "coral-book", "primer-lesson", "fullbleed-hud", "split-bench", "ab-compare"),
+                        default="auto", help=argparse.SUPPRESS)
+    appearance = parser.add_mutually_exclusive_group()
+    appearance.add_argument("--look", metavar="{tactile,studio}", help="Paper and ink (default) or dark studio")
+    appearance.add_argument("--skin", choices=LOOK_ALIASES, help=argparse.SUPPRESS)
     vendor_group = parser.add_mutually_exclusive_group()
     vendor_group.add_argument("--with-vendor", action="store_true", help="Copy a self-contained kit and vendor tree (omits legacy three.module.js)")
     vendor_group.add_argument("--vendor-base", help="Three.js vendor URL relative to the bench (defaults to the repository's shared vendor)")
@@ -409,6 +748,16 @@ def main():
     parser.add_argument("--serve", action="store_true", help="Start a local HTTP preview server after scaffolding")
     parser.add_argument("--port", type=int, default=8092, help="Port for --serve (default: 8092)")
     args = parser.parse_args()
+    profile = PROFILE_ALIASES.get(args.profile, args.profile)
+    if profile not in PROFILES:
+        parser.error("--profile must be book, lesson, or workbench")
+    layout = PROFILE_LAYOUTS[profile] if args.layout == "auto" else args.layout
+    requested_look = args.look or args.skin or "tactile"
+    look = LOOK_ALIASES.get(requested_look, requested_look)
+    if look not in LOOKS:
+        parser.error("--look must be tactile or studio")
+    skin = LOOKS[look]
+    runtime_profile = args.profile if args.profile in PROFILE_ALIASES else RUNTIME_PROFILES[profile]
     target = args.target_dir.resolve()
     repo_root = REPO_ROOT.resolve()
     if not args.with_vendor and not target.is_relative_to(repo_root):
@@ -430,19 +779,26 @@ def main():
     if not (vendor_url.scheme or vendor.startswith(("./", "../", "/"))):
         vendor = f"./{vendor}"
     vendor = vendor.rstrip("/")
-    if args.layout == "primer-lesson":
+    if layout == "coral-book":
         files = {
-            "index.html": make_html(args.title, args.layout, args.skin, kit, vendor, katex=not args.no_katex),
-            "main.js": PRIMER_MAIN.replace("PROFILE", json.dumps(args.profile)),
+            "index.html": make_book_html(args.title, kit, vendor, katex=not args.no_katex),
+            "book.js": BOOK_CONTENT.replace("TITLE_JSON", json.dumps(args.title, ensure_ascii=False)),
+            "stage.js": BOOK_STAGE.replace("KIT_PATH", kit),
+        }
+    elif layout == "primer-lesson":
+        files = {
+            "index.html": make_html(args.title, layout, skin, kit, vendor, katex=not args.no_katex),
+            "main.js": PRIMER_MAIN.replace("PROFILE", json.dumps(runtime_profile)),
+            "model.js": PRIMER_MODEL,
             "lesson-data.js": PRIMER_LESSON_DATA.replace("TITLE_JSON", json.dumps(args.title, ensure_ascii=False)),
             "lesson.md": PRIMER_LESSON_MD.format(title=args.title),
             "styles.css": "/* Lesson-specific overrides on top of kit/primer-lesson.css */\n",
         }
     else:
         files = {
-            "index.html": make_html(args.title, args.layout, args.skin, kit, vendor, katex=not args.no_katex),
-            "main.js": MAIN.replace("PROFILE", json.dumps(args.profile)),
-            "model.js": MODEL,
+            "index.html": make_html(args.title, layout, skin, kit, vendor, katex=not args.no_katex),
+            "main.js": MAIN.replace("PROFILE", json.dumps(runtime_profile)),
+            "model.js": MODEL.replace("DEFAULT_ROTOR_SPEED", str(DEFAULT_ROTOR_SPEED)),
             "styles.css": STYLES,
         }
     reserved = [*files, "kit", "vendor", "primitives"] if args.with_vendor else files
@@ -460,16 +816,21 @@ def main():
         for directory in reversed(missing):
             directory.mkdir()
             created_dirs.append(directory)
-        with tempfile.TemporaryDirectory(prefix=".simulify-", dir=target) as staging:
+        with tempfile.TemporaryDirectory(prefix=".dimensify-", dir=target) as staging:
             staged = Path(staging)
             if args.with_vendor:
-                setup_cmd = [sys.executable, "-B", str(repo_root / "scripts/setup_vendor.py"), staging, "--no-legacy"]
+                setup_cmd = [sys.executable, "-B", str(repo_root / "scripts/setup_vendor.py"), staging]
+                if layout != "coral-book":
+                    setup_cmd.append("--no-legacy")
                 if args.no_katex:
                     setup_cmd.append("--no-katex")
                 subprocess.run(setup_cmd, check=True)
                 for source in (repo_root / "kit").iterdir():
                     if source.suffix in {".js", ".css", ".ts"}:
                         shutil.copy2(source, staged / "kit" / source.name)
+                kit_vendor = repo_root / "kit" / "vendor"
+                if layout == "coral-book" and kit_vendor.is_dir():
+                    shutil.copytree(kit_vendor, staged / "kit" / "vendor", dirs_exist_ok=True)
                 (staged / "primitives").mkdir()
                 for source in (repo_root / "primitives").glob("*.js"):
                     shutil.copy2(source, staged / "primitives" / source.name)

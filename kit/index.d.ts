@@ -1,4 +1,4 @@
-// Simulify kit public API. Include this file in tsconfig or via a triple-slash reference.
+// Dimensify kit public API. Include this file in tsconfig or via a triple-slash reference.
 // Declarations match path-based JS imports. Three.js types are supplied by @types/three.
 
 declare module "*/agency-loop.js" {
@@ -2709,4 +2709,70 @@ declare module "*/primer-lesson.js" {
     snap(): void;
   }
   export function mountPrimerLesson(rootEl: HTMLElement, config: ConstructorParameters<typeof PrimerLessonShell>[1]): PrimerLessonShell;
+}
+
+declare module "*/coral-book-4d.js" {
+  export const CORAL_PALETTE: Readonly<{
+    ink: string;
+    coral: string;
+    paper: string;
+    hazardCap: string;
+    hazardSide: string;
+    puckCap: string;
+  }>;
+  export const ease: (x: number) => number;
+  export const ramp: (x: number, a: number, b: number) => number;
+  export class JoinedArc {
+    constructor(first: any, second: any, split: number, firstEnd?: number);
+    getPoint(t: number, out?: any): any;
+  }
+  export function createCoralMaterial(options?: {
+    cap?: string;
+    side?: string;
+    hatch?: string;
+    alpha?: number;
+  }, dpr?: { value: number }): any;
+  export function createTextPlate(text: string, options?: {
+    color?: string;
+    sub?: string;
+    width?: number;
+    height?: number;
+    anisotropy?: number;
+  }): any;
+  export function createCoralStage(host: HTMLElement, options?: {
+    spanMin?: number;
+    spanAspect?: number;
+    home?: [number, number, number];
+    offset?: [number, number, number];
+    gridSize?: number;
+    gridDivisions?: number;
+    gridY?: number;
+    ariaLabel?: string;
+    onOrbitStart?: (() => void) | null;
+  }): any;
+  export function createCoralBoard(host: HTMLElement, states: any[], actions: any[]): any;
+  export function mountCoralBook(root: HTMLElement, spec: {
+    title: string;
+    breadcrumb: string;
+    source: string;
+    intro: string;
+    createStage: (host: HTMLElement) => any;
+    sections: Array<{
+      id: string;
+      number: string;
+      title: string;
+      figure: string;
+      guide: string;
+      html: string;
+      time?: number;
+      demo?: [number, number];
+    }>;
+    legend?: Array<{ key: string; label: string }>;
+    ghostLegend?: string;
+    ghostLabel?: string;
+    readout?: (frame: any) => string;
+    tickLabels?: string[];
+    chapters?: Array<{ title: string; href: string; active?: boolean }>;
+    bind?: (reader: HTMLElement, api: any) => { refresh?: (snapshot: any) => void; time?: (t: number) => void } | void;
+  }): any;
 }
