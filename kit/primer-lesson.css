@@ -1,4 +1,4 @@
-/* Simulify Primer Lesson Shell — Dilum Primers-inspired Guided Isometric Course UI */
+/* Dimensify Primer Lesson Shell — Dilum Primers-inspired Guided Isometric Course UI */
 /* Pairs with primer-tokens.css; zero external CDN dependencies. */
 
 :root {
@@ -1320,14 +1320,6 @@
     height: 44dvh;
     min-height: 290px;
     order: 1;
-  }
-
-  .pl-pins {
-    position: absolute;
-    inset: 0;
-    height: 44dvh;
-    min-height: 290px;
-    top: 66px;
   }
 
   .pl-bottom-dock {

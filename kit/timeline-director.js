@@ -5,7 +5,7 @@
  * - T3/T4 chapter-scale deterministic fast-forward, global reversible scrubbing
  *   (`seekGlobal`), stage cameras (`TrackTimeline` + `TimelineDirector`)
  * - Unified `mountTimelineBar()` working with both `TimelineDirector` and `SpacetimeClock`
- * - Unified `window.__simulify` v2 contract via `exposeTestHooks()` for Tier 1/Tier 2
+ * - Unified `window.__dimensify` v2 contract via `exposeTestHooks()` for Tier 1/Tier 2
  *   deterministic export and v2 4D Quality Oracle verification.
  */
 
@@ -221,7 +221,7 @@ export class TimelineDirector {
     return Math.min(this._globalDuration, span.start + Math.max(0, this.t));
   }
 
-  /** Unified v2 timeline manifest for `window.__simulify.getTimelineInfo()`. */
+  /** Unified v2 timeline manifest for `window.__dimensify.getTimelineInfo()`. */
   getTimelineInfo() {
     return {
       mode: 'director',
@@ -1259,7 +1259,7 @@ export function applyUrlState(controller, search = globalThis.location?.search |
 }
 
 /**
- * Expose deterministic playback and verification hooks on `globalThis.__simulify`.
+ * Expose deterministic playback and verification hooks on `globalThis.__dimensify`.
  * Accepts a configuration object or the legacy controller and options pair.
  *
  * @param {TimelineDirector | import('./spacetime.js').SpacetimeClock | PhaseScrubber | null} controller
@@ -1625,7 +1625,7 @@ export function exposeTestHooks(controller, extra = {}) {
       ? (lang) => extra.i18n.setLang(lang)
       : undefined;
 
-  globalThis.__simulify = {
+  globalThis.__dimensify = {
     ...extra,
     version,
     stage: resolveStage(),
@@ -1653,5 +1653,5 @@ export function exposeTestHooks(controller, extra = {}) {
     ...(setLang ? { setLang } : {}),
   };
   globalThis.__ready = true;
-  return globalThis.__simulify;
+  return globalThis.__dimensify;
 }

@@ -313,7 +313,7 @@ function cloneCameraShell(camera) {
 }
 
 /**
- * Dual-backend Next-Gen Primer technical ink outline pass (Simulify v3.1):
+ * Dual-backend Next-Gen Primer technical ink outline pass (Dimensify v3.1):
  * - Object-ID + per-mesh metadata packing (`userData.ink` 0..1, `userData.inkThin`,
  *   `userData.inkNormals = 'none'`, `userData.inkFlat`, `userData.inkGroupId`) in HalfFloat RGBA
  * - 8-direction circular kernel (`cos(i*pi/4), sin(i*pi/4)`) with nearer-side silhouette

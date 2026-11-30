@@ -104,11 +104,11 @@ function generateWebGPUMipmaps(device, gpuTex, mipLevelCount) {
     let pipeline = _mipmapPipelines.get(device);
     if (!pipeline) {
       const module = device.createShaderModule({
-        label: 'simulify-hic-mipmap',
+        label: 'dimensify-hic-mipmap',
         code: WEBGPU_MIPMAP_WGSL,
       });
       pipeline = device.createRenderPipeline({
-        label: 'simulify-hic-mipmap-pipeline',
+        label: 'dimensify-hic-mipmap-pipeline',
         layout: 'auto',
         vertex: { module, entryPoint: 'vsMain' },
         fragment: {
@@ -122,7 +122,7 @@ function generateWebGPUMipmaps(device, gpuTex, mipLevelCount) {
     }
 
     const bindGroupLayout = pipeline.getBindGroupLayout(0);
-    const encoder = device.createCommandEncoder({ label: 'simulify-hic-mipmap-enc' });
+    const encoder = device.createCommandEncoder({ label: 'dimensify-hic-mipmap-enc' });
     for (let level = 1; level < mipLevelCount; level += 1) {
       const srcView = gpuTex.createView({
         dimension: '2d',
@@ -472,7 +472,7 @@ function rasterizeElementToCanvas2D(el, canvas, scale) {
 }
 
 /**
- * Progressive-enhancement HTML-in-Canvas surface manager for Simulify v2.
+ * Progressive-enhancement HTML-in-Canvas surface manager for Dimensify v2.
  *
  * - On Chrome/Edge 157+ (`supportsHtmlInCanvas()`):
  *   Sets `<canvas content="drawable">`, manages ONE centralized `canvas.onpaint`
@@ -558,9 +558,9 @@ export class HtmlSurfaceManager {
       parent.style.position = 'relative';
     }
     const host = document.createElement('div');
-    host.className = 'simulify-html-fallback';
+    host.className = 'dimensify-html-fallback';
     // Never tag data-export-role="chrome": CSS [data-export] would set display:none and break layout capture!
-    // compositor.js explicitly excludes `.simulify-html-fallback` by class name.
+    // compositor.js explicitly excludes `.dimensify-html-fallback` by class name.
     host.style.cssText =
       'position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:4;';
     parent.appendChild(host);
@@ -610,7 +610,7 @@ export class HtmlSurfaceManager {
     } else if (opts.toneMapped !== true) {
       mesh.layers.set(targetLayer);
     }
-    mesh.userData.simulifyGeoKind = 'html-surface';
+    mesh.userData.dimensifyGeoKind = 'html-surface';
 
     const surf = {
       id,
@@ -935,7 +935,7 @@ export class HtmlSurfaceManager {
     let extTex = null;
     if (ctxInfo.kind === 'webgpu') {
       const rawGpuTex = ctxInfo.device.createTexture({
-        label: `simulify-hic-${surf.id}`,
+        label: `dimensify-hic-${surf.id}`,
         size: { width, height },
         mipLevelCount,
         format: 'rgba8unorm',
@@ -1148,7 +1148,7 @@ export class HtmlSurfaceManager {
   /**
    * Wait for any pending `<canvas content="drawable">` `onpaint` & GPU texture upload
    * (or synchronously flush dirty HiDPI fallback canvases on non-HIC browsers).
-   * Used by `compositor.js`, `stage.renderNowAsync()`, and `__simulify.seek(t)` for deterministic capture.
+   * Used by `compositor.js`, `stage.renderNowAsync()`, and `__dimensify.seek(t)` for deterministic capture.
    */
   async flushPaint({ timeoutMs = 180 } = {}) {
     if (this._disposed || this.stage._disposed || this.surfaces.size === 0) return false;

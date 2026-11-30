@@ -1,5 +1,5 @@
 /**
- * Simulify v2 Non-Cuboid 3D Sculpting & Lit PBR Material Library (`kit/geo-sculpt.js`).
+ * Dimensify v2 Non-Cuboid 3D Sculpting & Lit PBR Material Library (`kit/geo-sculpt.js`).
  *
  * Cross-domain parametric, lathed, bevelled-extrusion, continuous heightfield,
  * fractured chasm, helical coil, tapered conduit, pleated bellows, and deformable
@@ -7,7 +7,7 @@
  * both `WebGPURenderer` and `WebGLRenderer`.
  *
  * Every generated solid mesh:
- * - tags `userData.simulifyGeoKind` (and `geometry.userData.simulifyGeoKind`)
+ * - tags `userData.dimensifyGeoKind` (and `geometry.userData.dimensifyGeoKind`)
  * - defaults to `castShadow = true; receiveShadow = true`
  * - uses physically lit PBR materials (`MeshStandardMaterial` / `MeshPhysicalMaterial`),
  *   never unlit `MeshBasicMaterial`.
@@ -256,9 +256,9 @@ function resolveColorInput(input, fallback = 0x149694) {
 function tagSculptMesh(mesh, kind, opts = {}) {
   mesh.castShadow = opts.castShadow ?? true;
   mesh.receiveShadow = opts.receiveShadow ?? true;
-  mesh.userData = { ...(mesh.userData || {}), simulifyGeoKind: kind };
+  mesh.userData = { ...(mesh.userData || {}), dimensifyGeoKind: kind };
   if (mesh.geometry) {
-    mesh.geometry.userData = { ...(mesh.geometry.userData || {}), simulifyGeoKind: kind };
+    mesh.geometry.userData = { ...(mesh.geometry.userData || {}), dimensifyGeoKind: kind };
   }
   if (typeof opts.layer === 'number') {
     mesh.layers.set(opts.layer);
@@ -270,7 +270,7 @@ function tagSculptMesh(mesh, kind, opts = {}) {
 }
 
 function tagSculptGroup(group, kind, opts = {}) {
-  group.userData = { ...(group.userData || {}), simulifyGeoKind: kind };
+  group.userData = { ...(group.userData || {}), dimensifyGeoKind: kind };
   if (opts.name) group.name = opts.name;
   if (typeof opts.layer === 'number') {
     group.layers.set(opts.layer);
@@ -436,7 +436,7 @@ export function createProceduralSurfaceMaps(
 
 /**
  * Create a role-separated physically lit PBR material (`MeshPhysicalMaterial` / `MeshStandardMaterial`)
- * tuned across all 6 Simulify studio themes:
+ * tuned across all 6 Dimensify studio themes:
  * - Matte dielectrics (`ceramic`, `clay`, `travertine`, `obsidian`, `rubber`): true matte roughness 0.80–0.90,
  *   low F0 `specularIntensity`, `userData.reflective = false`, zero plasticizing `DataTexture` injection.
  * - Lacquers (`enamel`, `painted`): dielectric albedo + crisp physical `clearcoat`, `userData.reflective = true`.
@@ -532,10 +532,10 @@ export function createSculptMaterial(preset = 'ceramic', overrides = {}) {
 
   mat.userData = {
     ...(mat.userData || {}),
-    simulifyPreset: preset,
-    simulifyTheme: theme,
+    dimensifyPreset: preset,
+    dimensifyTheme: theme,
     reflective: isReflective,
-    simulifyEnvIntensity: params.envMapIntensity,
+    dimensifyEnvIntensity: params.envMapIntensity,
   };
   return mat;
 }
@@ -574,7 +574,7 @@ export function createXRayMaterial({
     depthWrite: false,
     side: doubleSide ? THREE.DoubleSide : THREE.FrontSide,
   });
-  mat.userData = { simulifyPreset: 'xray', recommendedLayer: GLASS_LAYER };
+  mat.userData = { dimensifyPreset: 'xray', recommendedLayer: GLASS_LAYER };
   return mat;
 }
 
@@ -859,7 +859,7 @@ export function createGlassVessel(opts = {}) {
       Math.max(20, Math.round(segments * 0.75))
     );
     nextGeo.computeVertexNormals();
-    nextGeo.userData = { simulifyGeoKind: 'lathe' };
+    nextGeo.userData = { dimensifyGeoKind: 'lathe' };
     group.fluidMesh.geometry.dispose();
     group.fluidMesh.geometry = nextGeo;
   };
@@ -2370,8 +2370,8 @@ export function createFracturedChasm(opts = {}) {
         name: 'chasm-ember-vein',
       }
     );
-    emberMesh.userData.simulifyGeoKind = 'chasm';
-    emberMesh.geometry.userData.simulifyGeoKind = 'chasm';
+    emberMesh.userData.dimensifyGeoKind = 'chasm';
+    emberMesh.geometry.userData.dimensifyGeoKind = 'chasm';
     group.add(emberMesh);
     group.emberMesh = emberMesh;
   }

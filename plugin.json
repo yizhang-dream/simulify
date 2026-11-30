@@ -1,15 +1,13 @@
 {
-  "name": "simulify",
-  "displayName": "Simulify",
+  "name": "dimensify",
+  "displayName": "Dimensify",
   "version": "3.1.0",
-  "description": "Turn a mechanism or a what-if question into an offline interactive experiment. Change a condition, rewind time and compare outcomes. Build guided isometric lessons and scientific 3D workbenches with Simulify.",
+  "description": "Build interactive 4D experiments (3D plus time). Change a condition, rewind time, and compare what happens.",
   "logo": "assets/logo.svg",
   "author": "yizhang-dream",
   "homepage": "https://simulify.xn--ltr42g543b.cn",
   "repository": "https://github.com/yizhang-dream/simulify",
   "suggestedPrompts": [
-    "Show why caching helps browsing but not an order spike. Let me add a queue and compare the same moment.",
-    "Make an interactive multi-act workbench that shows LRU vs FIFO cache eviction side by side, with live hit-rate and AMAT formula substitution",
-    "Explain TD(0), Sarsa and n-step returns on a gridworld as a playable 3D chapter where I can rewind time and test counterexamples"
+    "Use Dimensify to show why an open differential loses drive when one wheel hits ice. Let me inspect the gears, switch the right wheel from dry road to ice, and compare the drive force."
   ]
 }

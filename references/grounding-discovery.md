@@ -1,4 +1,4 @@
-# Simulify v3.1 Step 0 · Grounding Brief
+# Dimensify · Grounding Brief
 
 先确定读者卡在哪个结构、变量或因果关系，再决定什么必须能转动、剖开、回拖或调参。
 
@@ -28,7 +28,7 @@
 
 短提示词可给 2–3 个具象选项，推荐项放第一。例如开放式差速器可聚焦转弯时左右轮速关系、单轮低附着时两侧扭矩受限，或用可测量的轮速验证角速度约束。不同焦点决定手柄、极限实验和公式取舍。用户要求直接做时，用三行假设卡交代焦点、Profile 和版式、预设故障工况。
 
-## 交付给 Step 1
+## 开始搭建前
 
 - 用 `[Verbatim / Measured]`、`[Canonical]`、`[Pedagogical Scale]` 标明关键参数与比例的依据。保留来源，比例夸张写在标尺或图注中，证据缺口写成明确假设。
-- 留下核心认知钩子、控制方程与参数、部件和自由度、可测失效边界校验，以及引导课 `primer-lesson` 或工作台 `mechanical-3d`、`field-math`、`sandbox-direct` 之一和所选布局、皮肤。原生真源和载体见 [fidelity-isomorphism.md](fidelity-isomorphism.md) 与 [topic-fit.md](topic-fit.md)。
+- 留下要解释的空间关系、关键时刻、一个可改条件和可见结果。有定量模型时一并记录方程、参数与失效边界。机械形体与脚手架选型见 [三视图与同构准则](fidelity-isomorphism.md) 和 [题材与选型](topic-fit.md)。

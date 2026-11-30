@@ -1,9 +1,9 @@
-import { ChartCard } from 'simulify/chart-card.js';
-import { mountViewCube, setShellPresentation, THEME_PRESETS } from 'simulify/layout-shell.js';
-import { LiveMathsPanel } from 'simulify/live-maths.js';
-import { SimulationTape, SpacetimeClock } from 'simulify/spacetime.js';
-import { exposeTestHooks, mountTimelineBar, parseUrlState, TimelineDirector } from 'simulify/timeline-director.js';
-import { clamp } from 'simulify/model-core.js';
+import { ChartCard } from 'dimensify/chart-card.js';
+import { mountViewCube, setShellPresentation, THEME_PRESETS } from 'dimensify/layout-shell.js';
+import { LiveMathsPanel } from 'dimensify/live-maths.js';
+import { SimulationTape, SpacetimeClock } from 'dimensify/spacetime.js';
+import { exposeTestHooks, mountTimelineBar, parseUrlState, TimelineDirector } from 'dimensify/timeline-director.js';
+import { clamp } from 'dimensify/model-core.js';
 import { BEATS, createModel, DEFAULTS, DURATION, START_BOUNDS, STEPS } from './model.js';
 import { mountValley } from './scene.js';
 

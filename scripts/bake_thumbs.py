@@ -4,7 +4,7 @@
 # dependencies = ["playwright>=1.45"]
 # ///
 """
-Deterministic headless Chromium/Chrome thumbnail baker for simulify multi-lesson galleries.
+Deterministic headless Chromium/Chrome thumbnail baker for dimensify multi-lesson galleries.
 Renders actual live scenes at deep-linked stage/time URLs (`?thumb=1` or `?export=stage`)
 into crisp 2x PNG assets. Supports optional deterministic `seek(t)` via manifest `t` field,
 Chrome 157+ HTML-in-Canvas, and WebGPU/WebGL2 backend selection.
@@ -99,7 +99,7 @@ def launch_browser(p, channel: str = 'auto', backend: str = 'auto'):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Bake deterministic scene thumbnails from simulify manifest.')
+    parser = argparse.ArgumentParser(description='Bake deterministic scene thumbnails from dimensify manifest.')
     parser.add_argument('--root', required=True, help='Root directory containing examples & manifest paths')
     parser.add_argument('--manifest', required=True, help='JSON list of { id, url, out, width?, height?, waitMs?, t?, exportMode? }')
     parser.add_argument('--channel', choices=['auto', 'chrome', 'chromium'], default='auto')
@@ -155,17 +155,17 @@ def main():
                 # Apply the mode through the shared hook for entries that do not parse export URLs.
                 if export_mode:
                     page.evaluate(
-                        "(mode) => window.__simulify?.enterExportMode?.({ hud: mode, muteAudio: true })",
+                        "(mode) => window.__dimensify?.enterExportMode?.({ hud: mode, muteAudio: true })",
                         export_mode,
                     )
 
                 if item.get('t') is not None:
-                    page.evaluate('async (t) => { await window.__simulify?.seek?.(t); }', float(item['t']))
+                    page.evaluate('async (t) => { await window.__dimensify?.seek?.(t); }', float(item['t']))
                 page.evaluate('() => document.fonts ? document.fonts.ready : null')
                 page.wait_for_timeout(wait_ms)
                 rendered = page.evaluate(
                     """async () => {
-                      const wb = window.__simulify || {};
+                      const wb = window.__dimensify || {};
                       const stage = wb.stage?.stage || wb.stage || wb.scene?.stage;
                       const ok = stage?.renderNowAsync ? await stage.renderNowAsync() : stage?.renderNow?.();
                       return {

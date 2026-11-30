@@ -56,7 +56,7 @@ function isBeatAllowed(state, allowedBeats) {
 }
 
 /**
- * Direct 3D manipulation toolkit for Simulify stages.
+ * Direct 3D manipulation toolkit for Dimensify stages.
  * Intercepts pointer events in capture phase BEFORE IsometricStage orbit controls so
  * dragging a 3D handle/slider/lever manipulates the mechanism instead of spinning the camera,
  * and enforces cursor priority in bubble phase AFTER `stage-3d.js` hover updates.

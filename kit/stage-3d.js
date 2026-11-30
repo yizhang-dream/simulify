@@ -668,7 +668,7 @@ function createAnalyticalCutawayCapMaterial({
         })
       : new THREE.MeshBasicNodeMaterial(stencilProps);
     mat.colorNode = colorExpr;
-    mat.userData = { ...(mat.userData || {}), simulifyHatchMode: 'analytical', reflective: false };
+    mat.userData = { ...(mat.userData || {}), dimensifyHatchMode: 'analytical', reflective: false };
     return mat;
   }
 
@@ -686,12 +686,12 @@ function createAnalyticalCutawayCapMaterial({
     extensions: { derivatives: true },
     ...stencilProps,
   });
-  mat.userData = { ...(mat.userData || {}), simulifyHatchMode: 'analytical', reflective: false };
+  mat.userData = { ...(mat.userData || {}), dimensifyHatchMode: 'analytical', reflective: false };
   return mat;
 }
 
 /**
- * Simulify v2 3D/4D Stage supporting:
+ * Dimensify v2 3D/4D Stage supporting:
  * - Automatic 3-tier backend: Hardware WebGPU -> WebGL2 (TSL) -> Graceful Fallback
  * - Full backward compatibility for v1 benches using `three.module.js` (`WebGLRenderer`)
  * - 1:1 physical pixel backing-store via ResizeObserver `device-pixel-content-box` (DPR up to 3x)
@@ -820,7 +820,7 @@ export class IsometricStage {
     this._setupLights(options.shadowBounds ?? 16);
     this._setupGround(this._groundY, this._gridSize);
 
-    // Expose live telemetry getter on globalThis.__SIMULIFY_TELEMETRY__ for verify_stage.py look-dev audit
+    // Expose live telemetry getter on globalThis.__DIMENSIFY_TELEMETRY__ for verify_stage.py look-dev audit
     this._registerGlobalTelemetry();
 
     // Attach HtmlSurfaceManager early so callers can mount surfaces before or after stage.ready
@@ -1081,12 +1081,12 @@ export class IsometricStage {
     if (typeof globalThis === 'undefined') return;
     try {
       const stageRef = this;
-      const getter = function getSimulifyTelemetry() {
+      const getter = function getDimensifyTelemetry() {
         return stageRef.getTelemetry();
       };
-      getter._simulifyStage = stageRef;
+      getter._dimensifyStage = stageRef;
       this._telemetryGetter = getter;
-      Object.defineProperty(globalThis, '__SIMULIFY_TELEMETRY__', {
+      Object.defineProperty(globalThis, '__DIMENSIFY_TELEMETRY__', {
         configurable: true,
         enumerable: true,
         get: getter,
@@ -1206,7 +1206,7 @@ export class IsometricStage {
    *   to reflective/metallic/glass/enamel materials (`userData.reflective === true`, high metalness,
    *   or clearcoat/glass), keeping matte dielectrics crisp with `envMap = null`.
    * - On Studio PBR skins: explicitly wires `material.envMap = stage.envMap` on materials carrying
-   *   custom `simulifyEnvIntensity` or `reflective === false` so per-material intensity overrides
+   *   custom `dimensifyEnvIntensity` or `reflective === false` so per-material intensity overrides
    *   are strictly honored in r187.
    */
   applyEnvironment(root = this.scene) {
@@ -1216,12 +1216,12 @@ export class IsometricStage {
     let updated = 0;
 
     root.traverse((obj) => {
-      if (!obj || !obj.isMesh || !obj.material || obj.userData?.simulifyInternal) return;
+      if (!obj || !obj.isMesh || !obj.material || obj.userData?.dimensifyInternal) return;
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const mat of mats) {
         if (!mat || (!mat.isMeshStandardMaterial && !mat.isMeshPhysicalMaterial)) continue;
         // Never overwrite user-supplied custom HDRI envMaps
-        if (mat.envMap && mat.envMap !== this.envMap && !mat.userData?.simulifyEnvManaged) continue;
+        if (mat.envMap && mat.envMap !== this.envMap && !mat.userData?.dimensifyEnvManaged) continue;
 
         const explicitRefl = mat.userData?.reflective;
         const inferredRefl =
@@ -1232,7 +1232,7 @@ export class IsometricStage {
         const isReflective = explicitRefl !== undefined ? Boolean(explicitRefl) : inferredRefl;
 
         if (!this.envMap) {
-          if (mat.userData?.simulifyEnvManaged) {
+          if (mat.userData?.dimensifyEnvManaged) {
             mat.envMap = null;
             mat.needsUpdate = true;
           }
@@ -1240,8 +1240,8 @@ export class IsometricStage {
         }
 
         const desiredIntensity =
-          mat.userData?.simulifyEnvIntensity !== undefined
-            ? mat.userData.simulifyEnvIntensity
+          mat.userData?.dimensifyEnvIntensity !== undefined
+            ? mat.userData.dimensifyEnvIntensity
             : isReflective
               ? Math.max(0.85, mat.envMapIntensity ?? 1.05)
               : Math.min(0.1, mat.envMapIntensity ?? 0.08);
@@ -1253,9 +1253,9 @@ export class IsometricStage {
               mat.needsUpdate = true;
             }
             mat.envMapIntensity = desiredIntensity * Math.max(0.75, Math.min(1.25, envScale));
-            mat.userData = { ...(mat.userData || {}), simulifyEnvManaged: true };
+            mat.userData = { ...(mat.userData || {}), dimensifyEnvManaged: true };
             updated += 1;
-          } else if (mat.userData?.simulifyEnvManaged || mat.envMap === this.envMap) {
+          } else if (mat.userData?.dimensifyEnvManaged || mat.envMap === this.envMap) {
             mat.envMap = null;
             mat.needsUpdate = true;
             updated += 1;
@@ -1269,7 +1269,7 @@ export class IsometricStage {
           mat.envMapIntensity = isReflective
             ? desiredIntensity
             : Math.min(0.18, desiredIntensity);
-          mat.userData = { ...(mat.userData || {}), simulifyEnvManaged: true };
+          mat.userData = { ...(mat.userData || {}), dimensifyEnvManaged: true };
           updated += 1;
         }
       }
@@ -1356,7 +1356,7 @@ export class IsometricStage {
 
   /**
    * Audit visible 3D scene geometry diversity (cuboid vs sculpted vs simple primitives).
-   * Used by Simulify's plugin-level visual/modeling oracle.
+   * Used by Dimensify's plugin-level visual/modeling oracle.
    */
   getGeometryAudit() {
     let cuboidMeshes = 0;
@@ -1372,9 +1372,9 @@ export class IsometricStage {
 
     this.scene.traverseVisible((obj) => {
       if (!obj || !obj.isMesh) return;
-      if (obj.userData?.simulifyInternal === true) return;
+      if (obj.userData?.dimensifyInternal === true) return;
 
-      const explicitKind = obj.userData?.simulifyGeoKind || obj.geometry?.userData?.simulifyGeoKind || '';
+      const explicitKind = obj.userData?.dimensifyGeoKind || obj.geometry?.userData?.dimensifyGeoKind || '';
       const rawCtorName = obj.geometry?.constructor?.name || '';
       const rawType = rawCtorName === 'RoundedBoxGeometry' ? 'RoundedBoxGeometry' : (obj.geometry?.type || 'BufferGeometry');
       const kindKey = explicitKind ? String(explicitKind) : rawType;
@@ -1566,7 +1566,7 @@ export class IsometricStage {
     this._shadowPlane.layers.set(GROUND_LAYER);
     this._shadowPlane.renderOrder = -1;
     this._shadowPlane.visible = this._showGround;
-    this._shadowPlane.userData.simulifyInternal = true;
+    this._shadowPlane.userData.dimensifyInternal = true;
     this.scene.add(this._shadowPlane);
 
     this._grid = null;
@@ -1586,7 +1586,7 @@ export class IsometricStage {
     this._ringMesh.visible = false;
     this._ringMesh.layers.set(GROUND_LAYER);
     this._ringMesh.renderOrder = 5;
-    this._ringMesh.userData.simulifyInternal = true;
+    this._ringMesh.userData.dimensifyInternal = true;
     this.scene.add(this._ringMesh);
   }
 
@@ -1617,7 +1617,7 @@ export class IsometricStage {
     mesh.layers.set(GROUND_LAYER);
     mesh.renderOrder = -2;
     mesh.visible = this._showGrid;
-    mesh.userData.simulifyInternal = true;
+    mesh.userData.dimensifyInternal = true;
     this.scene.add(mesh);
     this._grid = mesh;
   }
@@ -1651,7 +1651,7 @@ export class IsometricStage {
     const worldBox = new THREE.Box3();
 
     target.traverseVisible((obj) => {
-      if (!obj || !obj.isMesh || !obj.geometry || obj.userData?.simulifyInternal) return;
+      if (!obj || !obj.isMesh || !obj.geometry || obj.userData?.dimensifyInternal) return;
       if (obj.layers && !obj.layers.isEnabled(SOLID_LAYER)) return;
       if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
       if (!obj.geometry.boundingBox || obj.geometry.boundingBox.isEmpty()) return;
@@ -1763,7 +1763,7 @@ export class IsometricStage {
   }
 
   /**
-   * Deterministic look-dev & rendering telemetry snapshot for `verify_stage.py` and `window.__SIMULIFY_TELEMETRY__`.
+   * Deterministic look-dev & rendering telemetry snapshot for `verify_stage.py` and `window.__DIMENSIFY_TELEMETRY__`.
    */
   getTelemetry() {
     const shadowCam = this._keyLight?.shadow?.camera;
@@ -1798,7 +1798,7 @@ export class IsometricStage {
     };
 
     this.scene.traverseVisible((obj) => {
-      if (!obj || !obj.isMesh || obj.userData?.simulifyInternal) return;
+      if (!obj || !obj.isMesh || obj.userData?.dimensifyInternal) return;
       meshCount += 1;
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const m of mats) {
@@ -1995,7 +1995,7 @@ export class IsometricStage {
     mesh.position.set(position[0] ?? 0, (position[1] ?? this._groundY) + 0.004, position[2] ?? 0);
     mesh.layers.set(GROUND_LAYER);
     mesh.renderOrder = -1;
-    mesh.userData.simulifyInternal = true;
+    mesh.userData.dimensifyInternal = true;
     this.scene.add(mesh);
 
     const handle = {
@@ -2120,10 +2120,10 @@ export class IsometricStage {
    * Create a Three.js `ClippingGroup` (required by WebGPURenderer r187+ for hardware/shader clipping;
    * falls back to a standard `THREE.Group` on legacy WebGLRenderer).
    */
-  createClippingGroup(planes = [], { clipShadows = true, clipIntersection = false, enabled = true, name = 'simulify-clipping-group' } = {}) {
+  createClippingGroup(planes = [], { clipShadows = true, clipIntersection = false, enabled = true, name = 'dimensify-clipping-group' } = {}) {
     const grp = typeof THREE.ClippingGroup === 'function' ? new THREE.ClippingGroup() : new THREE.Group();
     grp.name = name;
-    grp.userData.simulifyInternal = true;
+    grp.userData.dimensifyInternal = true;
     if (grp.isClippingGroup) {
       grp.clippingPlanes = Array.isArray(planes) ? planes : [];
       grp.clipShadows = Boolean(clipShadows);
@@ -2152,13 +2152,13 @@ export class IsometricStage {
     const onlyShells = Boolean(opts.onlyShells);
     const hatchMode = opts.hatchMode === 'texture' ? 'texture' : 'analytical';
     const group = new THREE.Group();
-    group.name = opts.name || 'simulify-cutaway-cap';
-    group.userData.simulifyInternal = true;
+    group.name = opts.name || 'dimensify-cutaway-cap';
+    group.userData.dimensifyInternal = true;
 
     const collectShellRoots = (rootObj) => {
       const found = [];
       const walk = (node) => {
-        if (!node || node.userData?.simulifyInternal) return;
+        if (!node || node.userData?.dimensifyInternal) return;
         if (node.userData?.shell === true) {
           found.push(node);
           return;
@@ -2237,7 +2237,7 @@ export class IsometricStage {
     const seenMeshes = new Set();
     for (const subTarget of clipTargets) {
       subTarget.traverse((obj) => {
-        if (!obj || !obj.isMesh || !obj.geometry || obj.userData?.simulifyInternal || seenMeshes.has(obj)) return;
+        if (!obj || !obj.isMesh || !obj.geometry || obj.userData?.dimensifyInternal || seenMeshes.has(obj)) return;
         seenMeshes.add(obj);
         if (opts.attachClipping !== false && obj.material) {
           const list = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -2255,14 +2255,14 @@ export class IsometricStage {
         mBack.renderOrder = baseOrder;
         mBack.frustumCulled = false;
         mBack.matrixAutoUpdate = false;
-        mBack.userData.simulifyInternal = true;
+        mBack.userData.dimensifyInternal = true;
         mBack.layers.set(GROUND_LAYER);
 
         const mFront = new THREE.Mesh(obj.geometry, frontMat);
         mFront.renderOrder = baseOrder;
         mFront.frustumCulled = false;
         mFront.matrixAutoUpdate = false;
-        mFront.userData.simulifyInternal = true;
+        mFront.userData.dimensifyInternal = true;
         mFront.layers.set(GROUND_LAYER);
 
         stencilGroup.add(mBack, mFront);
@@ -2315,7 +2315,7 @@ export class IsometricStage {
         stencilZFail: THREE.ReplaceStencilOp,
         stencilZPass: THREE.ReplaceStencilOp,
       });
-      capMat.userData = { ...(capMat.userData || {}), simulifyHatchMode: 'texture' };
+      capMat.userData = { ...(capMat.userData || {}), dimensifyHatchMode: 'texture' };
     }
 
     const capGeo = new THREE.PlaneGeometry(capSize, capSize);
@@ -2323,12 +2323,12 @@ export class IsometricStage {
     const capGroup = new THREE.Group();
     capGroup.name = `${group.name}-cap-plane`;
     capGroup.renderOrder = baseOrder + 1;
-    capGroup.userData.simulifyInternal = true;
+    capGroup.userData.dimensifyInternal = true;
 
     const capMesh = new THREE.Mesh(capGeo, capMat);
     capMesh.renderOrder = baseOrder + 1;
     capMesh.layers.set(GROUND_LAYER);
-    capMesh.userData.simulifyInternal = true;
+    capMesh.userData.dimensifyInternal = true;
     capGroup.add(capMesh);
     group.add(capGroup);
 
@@ -2438,7 +2438,7 @@ export class IsometricStage {
     const on = Boolean(enabled);
     const shellMeshes = [];
     const walk = (node, insideShell) => {
-      if (!node || node.userData?.simulifyInternal) return;
+      if (!node || node.userData?.dimensifyInternal) return;
       const isShell = insideShell || node.userData?.shell === true;
       if (isShell && node.isMesh) {
         shellMeshes.push(node);
@@ -2453,7 +2453,7 @@ export class IsometricStage {
 
     if (on) {
       const xrayMat = createXRayMaterial(opts);
-      xrayMat.userData = { ...(xrayMat.userData || {}), simulifyShellXRay: true };
+      xrayMat.userData = { ...(xrayMat.userData || {}), dimensifyShellXRay: true };
       this._shellXRayMats.add(xrayMat);
       for (const mesh of shellMeshes) {
         if (!this._shellXRaySaved.has(mesh)) {
@@ -3289,7 +3289,7 @@ export class IsometricStage {
 
   /**
    * Synchronously render the current scene state and sync HTML surface geometries.
-   * Safe to call inside deterministic `window.__simulify.seek(t)`.
+   * Safe to call inside deterministic `window.__dimensify.seek(t)`.
    */
   renderNow() {
     if (this._disposed || !this._rendererReady || !this.renderer) return false;
@@ -3446,9 +3446,9 @@ export class IsometricStage {
     this.envMap = null;
     if (typeof globalThis !== 'undefined' && this._telemetryGetter) {
       try {
-        const desc = Object.getOwnPropertyDescriptor(globalThis, '__SIMULIFY_TELEMETRY__');
+        const desc = Object.getOwnPropertyDescriptor(globalThis, '__DIMENSIFY_TELEMETRY__');
         if (desc?.get === this._telemetryGetter) {
-          delete globalThis.__SIMULIFY_TELEMETRY__;
+          delete globalThis.__DIMENSIFY_TELEMETRY__;
         }
       } catch {}
     }

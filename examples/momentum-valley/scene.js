@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ActorChoreographer } from 'simulify/choreography.js';
-import { createPhysicalFieldMaterial, createVectorField, sampleColormap } from 'simulify/field-viz.js';
-import { createHeightfieldSurface } from 'simulify/geo-sculpt.js';
-import { StageManipulator } from 'simulify/manipulator.js';
-import { clamp, lerp } from 'simulify/model-core.js';
-import { IsometricStage } from 'simulify/stage-3d.js';
+import { ActorChoreographer } from 'dimensify/choreography.js';
+import { createPhysicalFieldMaterial, createVectorField, sampleColormap } from 'dimensify/field-viz.js';
+import { createHeightfieldSurface } from 'dimensify/geo-sculpt.js';
+import { StageManipulator } from 'dimensify/manipulator.js';
+import { clamp, lerp } from 'dimensify/model-core.js';
+import { IsometricStage } from 'dimensify/stage-3d.js';
 import { gradient, loss, START_BOUNDS } from './model.js';
 
 const X_MAX = 3.2;
@@ -113,7 +113,7 @@ export async function mountValley(canvas, onStart) {
       opacity,
       depthWrite: opacity === 1,
     });
-    mat.userData = { reflective: true, simulifyEnvIntensity: opacity < 1 ? 0.9 : 1.15 };
+    mat.userData = { reflective: true, dimensifyEnvIntensity: opacity < 1 ? 0.9 : 1.15 };
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
     mesh.castShadow = opacity === 1;
     mesh.receiveShadow = opacity === 1;
@@ -137,7 +137,7 @@ export async function mountValley(canvas, onStart) {
       emissive: 0x000000,
       emissiveIntensity: 0,
     });
-    mat.userData = { reflective: true, simulifyEnvIntensity: 1.2 };
+    mat.userData = { reflective: true, dimensifyEnvIntensity: 1.2 };
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 24), mat);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -155,7 +155,7 @@ export async function mountValley(canvas, onStart) {
     clearcoat: 0.6,
     clearcoatRoughness: 0.1,
   });
-  ringMat.userData = { reflective: true, simulifyEnvIntensity: 1.2 };
+  ringMat.userData = { reflective: true, dimensifyEnvIntensity: 1.2 };
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.028, 16, 44), ringMat);
   ring.rotation.x = -Math.PI / 2;
   ring.castShadow = true;

@@ -1,5 +1,5 @@
 /**
- * Simulify v2.2 Dynamic Field, Flow, Particle & Engineering Annotation Primitives (`kit/field-viz.js`).
+ * Dimensify v2.2 Dynamic Field, Flow, Particle & Engineering Annotation Primitives (`kit/field-viz.js`).
  *
  * Visualizes invisible physical & mathematical quantities as pure, reversible functions of `t`:
  * - Perceptually uniform scientific colormaps (`viridis`, `magma`, `coolwarm`, `thermal`, `cividis`, `spectral`)
@@ -306,7 +306,7 @@ function buildArrowGeometry() {
   ];
   const geo = new THREE.LatheGeometry(pts, 12);
   geo.computeVertexNormals();
-  geo.userData.simulifyGeoKind = 'field';
+  geo.userData.dimensifyGeoKind = 'field';
   return geo;
 }
 
@@ -350,7 +350,7 @@ export function createVectorField(
   mesh.receiveShadow = true;
   mesh.layers.set(layer);
   mesh.name = name;
-  mesh.userData.simulifyGeoKind = 'field';
+  mesh.userData.dimensifyGeoKind = 'field';
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
   const up = new THREE.Vector3(0, 1, 0);
@@ -453,7 +453,7 @@ export function createDeterministicSwarm(
       : shape === 'capsule'
         ? new THREE.CapsuleGeometry(radius * 0.6, radius * 1.4, 4, 8)
         : new THREE.IcosahedronGeometry(radius, 1);
-  geo.userData.simulifyGeoKind = 'swarm';
+  geo.userData.dimensifyGeoKind = 'swarm';
 
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -468,7 +468,7 @@ export function createDeterministicSwarm(
   mesh.receiveShadow = false;
   mesh.layers.set(layer);
   mesh.name = name;
-  mesh.userData.simulifyGeoKind = 'swarm';
+  mesh.userData.dimensifyGeoKind = 'swarm';
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
   const pos = new THREE.Vector3();
@@ -564,7 +564,7 @@ export function createMotionTrail(
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.setIndex(indices);
   geo.setDrawRange(0, 0);
-  geo.userData.simulifyGeoKind = 'trail';
+  geo.userData.dimensifyGeoKind = 'trail';
 
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -579,17 +579,17 @@ export function createMotionTrail(
 
   const ribbon = new THREE.Mesh(geo, mat);
   ribbon.layers.set(layer);
-  ribbon.userData.simulifyGeoKind = 'trail';
+  ribbon.userData.dimensifyGeoKind = 'trail';
 
   const group = new THREE.Group();
   group.name = name;
-  group.userData.simulifyGeoKind = 'trail';
+  group.userData.dimensifyGeoKind = 'trail';
   group.add(ribbon);
 
   let strobeMesh = null;
   if (strobeCount > 0) {
     const sGeo = new THREE.SphereGeometry(strobeRadius, 14, 10);
-    sGeo.userData.simulifyGeoKind = 'trail';
+    sGeo.userData.dimensifyGeoKind = 'trail';
     const sMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(color),
       roughness: 0.35,
@@ -600,7 +600,7 @@ export function createMotionTrail(
     });
     strobeMesh = new THREE.InstancedMesh(sGeo, sMat, Math.round(strobeCount));
     strobeMesh.layers.set(layer);
-    strobeMesh.userData.simulifyGeoKind = 'trail';
+    strobeMesh.userData.dimensifyGeoKind = 'trail';
     strobeMesh.count = 0;
     group.add(strobeMesh);
   }
@@ -732,7 +732,7 @@ function makePlaqueMesh(text, { color = '#18213d', bg, width = 0.98, height = 0.
   const sprite = new THREE.Sprite(mat);
   sprite.scale.set(width, height, 1);
   sprite.layers.set(GROUND_LAYER);
-  sprite.userData.simulifyInternal = true;
+  sprite.userData.dimensifyInternal = true;
   sprite.setText = (next) => {
     const str = String(next ?? '');
     if (str !== labelStr) {
@@ -754,14 +754,14 @@ export function createDimensionMeasure(
 ) {
   const group = new THREE.Group();
   group.name = 'dimension-measure';
-  group.userData.simulifyInternal = true;
+  group.userData.dimensifyInternal = true;
 
   const lineMat = new THREE.LineBasicMaterial({ color });
   const lineGeo = new THREE.BufferGeometry();
   lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(18), 3));
   const lines = new THREE.LineSegments(lineGeo, lineMat);
   lines.layers.set(layer);
-  lines.userData.simulifyInternal = true;
+  lines.userData.dimensifyInternal = true;
 
   const coneGeo = new THREE.ConeGeometry(0.055, 0.18, 10);
   const coneMat = createSculptMaterial('anodized', { color, microTexture: false });
@@ -769,8 +769,8 @@ export function createDimensionMeasure(
   const headB = new THREE.Mesh(coneGeo, coneMat);
   headA.layers.set(layer);
   headB.layers.set(layer);
-  headA.userData.simulifyInternal = true;
-  headB.userData.simulifyInternal = true;
+  headA.userData.dimensifyInternal = true;
+  headB.userData.dimensifyInternal = true;
 
   const plaque = makePlaqueMesh(label, { color });
   group.add(lines, headA, headB, plaque);
@@ -826,7 +826,7 @@ export function createForceArrow(
 ) {
   const group = new THREE.Group();
   group.name = 'force-arrow';
-  group.userData.simulifyGeoKind = 'field';
+  group.userData.dimensifyGeoKind = 'field';
 
   const arrowGeo = buildArrowGeometry();
   const arrowMat = createSculptMaterial('enamel', {
@@ -841,7 +841,7 @@ export function createForceArrow(
   arrowMesh.castShadow = true;
   arrowMesh.receiveShadow = true;
   arrowMesh.layers.set(layer);
-  arrowMesh.userData.simulifyGeoKind = 'field';
+  arrowMesh.userData.dimensifyGeoKind = 'field';
   group.add(arrowMesh);
 
   const plaque = label ? makePlaqueMesh(label, { color, width: 0.72, height: 0.24 }) : null;
@@ -888,7 +888,7 @@ export function createAngleArc(
 ) {
   const group = new THREE.Group();
   group.name = 'angle-arc';
-  group.userData.simulifyInternal = true;
+  group.userData.dimensifyInternal = true;
 
   const segs = Math.max(8, Math.round(segments));
   const fanPos = new Float32Array((segs + 2) * 3);
@@ -900,14 +900,14 @@ export function createAngleArc(
   const fanMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false });
   const fanMesh = new THREE.Mesh(fanGeo, fanMat);
   fanMesh.layers.set(GROUND_LAYER);
-  fanMesh.userData.simulifyInternal = true;
+  fanMesh.userData.dimensifyInternal = true;
 
   const arcPos = new Float32Array((segs + 1) * 3);
   const arcGeo = new THREE.BufferGeometry();
   arcGeo.setAttribute('position', new THREE.BufferAttribute(arcPos, 3));
   const arcLine = new THREE.Line(arcGeo, new THREE.LineBasicMaterial({ color }));
   arcLine.layers.set(GROUND_LAYER);
-  arcLine.userData.simulifyInternal = true;
+  arcLine.userData.dimensifyInternal = true;
 
   const plaque = label ? makePlaqueMesh(label, { color, width: 0.68, height: 0.24 }) : null;
   group.add(fanMesh, arcLine);
@@ -1049,7 +1049,7 @@ export function createPhysicalFieldMaterial({
     }
 
     mat.colorNode = baseCol;
-    mat.userData = { ...(mat.userData || {}), reflective: true, simulifyEnvIntensity: 0.65 };
+    mat.userData = { ...(mat.userData || {}), reflective: true, dimensifyEnvIntensity: 0.65 };
     return mat;
   }
 
@@ -1129,7 +1129,7 @@ export function createPhysicalFieldMaterial({
     };
   }
 
-  mat.userData = { ...(mat.userData || {}), reflective: true, simulifyEnvIntensity: 0.65 };
+  mat.userData = { ...(mat.userData || {}), reflective: true, dimensifyEnvIntensity: 0.65 };
   return mat;
 }
 

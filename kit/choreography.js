@@ -1,5 +1,5 @@
 /**
- * Simulify v2 Declarative Progressive-Reveal & Choreography Engine (`ActorChoreographer`).
+ * Dimensify v2 Declarative Progressive-Reveal & Choreography Engine (`ActorChoreographer`).
  *
  * Pure function of time `t`: every 3D Object3D, HtmlSurface, HUD panel, and camera
  * beat is computed deterministically from `t` with zero drift on forward/backward
@@ -134,25 +134,25 @@ function readExplodeOffset(raw) {
 /**
  * Collect declarative exploded-view parts under `root` tagged with
  * `userData.explodeOffset` (or `userData.explode`) and optional `userData.explodeStage` (or `userData.stage`).
- * Caches each part's initial rest position once on `userData._simulifyExplodeRestPos` so repeated
+ * Caches each part's initial rest position once on `userData._dimensifyExplodeRestPos` so repeated
  * interactive calls never accumulate drift.
  */
 export function collectExplodeParts(root) {
   const parts = [];
   if (!root || typeof root.traverse !== 'function') return parts;
   root.traverse((obj) => {
-    if (!obj || obj.userData?.simulifyInternal === true) return;
+    if (!obj || obj.userData?.dimensifyInternal === true) return;
     const rawOffset = obj.userData?.explodeOffset ?? obj.userData?.explode;
     if (rawOffset === undefined || rawOffset === null || rawOffset === false) return;
     const offset = readExplodeOffset(rawOffset);
     if (!offset) return;
-    if (!obj.userData._simulifyExplodeRestPos) {
-      obj.userData._simulifyExplodeRestPos = readVec3(obj.position);
+    if (!obj.userData._dimensifyExplodeRestPos) {
+      obj.userData._dimensifyExplodeRestPos = readVec3(obj.position);
     }
     const stageVal = Math.max(0, Number(obj.userData?.explodeStage ?? obj.userData?.stage ?? 0) || 0);
     parts.push({
       object: obj,
-      restPos: [...obj.userData._simulifyExplodeRestPos],
+      restPos: [...obj.userData._dimensifyExplodeRestPos],
       offset,
       stage: stageVal,
     });

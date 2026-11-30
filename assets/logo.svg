@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="t">
-  <title id="t">Simulify</title>
+  <title id="t">Dimensify</title>
   <!-- Card: 10% margin baked in (26px each side); opaque so it reads on light and dark themes -->
   <rect x="26" y="26" width="204" height="204" rx="40" fill="#0F1B2D"/>
   <g transform="translate(0 -8)" stroke-linejoin="round" stroke-linecap="round">

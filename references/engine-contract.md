@@ -1,4 +1,4 @@
-# Simulify v3.1 引擎契约与验收门禁
+# Dimensify v3.1 引擎契约与验收门禁
 
 类型与调用参数查 [kit/index.d.ts](../kit/index.d.ts)。模块索引和静态交付方式见 [stage-architecture.md](stage-architecture.md)。
 
@@ -20,7 +20,7 @@
   - `filletProfile(points, setback, segments = 4)` 返回与相邻线段相切的圆角采样点。用重复首点声明闭环，偏移限制在相邻边长的 45% 以内。用 `createLathedSolid(profile, { profileFillet, profileFilletSegments })` 直接车削圆角轮廓，或复用采样点生成可动壳体与匹配的剖切封边。`createGearWheel({ toothFillet, bevelSize, bevelSegments, curveSegments })` 支持控制齿顶、齿根与轴向倒边。
   - [kit/field-viz.js](../kit/field-viz.js) 暴露 `createPhysicalFieldMaterial(opts)`（零 `emissive` 泛白 + 可选解析 `fwidth()` `analyticalGrid` / `analyticalContours`），`createContourField` 默认 `textureSize = 512` 与 `MeshPhysicalMaterial`（`clearcoat: 0.24`, `emissiveIntensity: 0`）。
 - **空间纹理与 3D HTML-in-Canvas**：铭牌与仪表用 `stage.configureSharpTexture(tex)` + `createCrispCanvasTexture()`（建议 ≥ 512px）。3D HTML-in-Canvas ([kit/html-surface.js](../kit/html-surface.js)) 保持严格可选扩展，使用该扩展时加跑 `--no-hic` 并目视回退结果。[kit/fonts.js](../kit/fonts.js)
-- **运行时 Look-Dev 遥测**：`stage.getTelemetry()` 与实时只读属性 `window.__SIMULIFY_TELEMETRY__`（`stage.dispose()` 自动清理）返回 `{ version: "3.1", theme, aestheticTier, backend, dpr, physicalWidth, physicalHeight, toneMapping, toneMappingExposure, outline, ibl, shadow, materials }`，其中 `ibl.pmremSigma` 和 `shadow.radius` 报告实际使用的参数。供 `verify_stage.py` 自动诊断阴影视锥利用率、塑料粗糙度聚集与中间金属度。
+- **运行时 Look-Dev 遥测**：`stage.getTelemetry()` 与实时只读属性 `window.__DIMENSIFY_TELEMETRY__`（`stage.dispose()` 自动清理）返回 `{ version: "3.1", theme, aestheticTier, backend, dpr, physicalWidth, physicalHeight, toneMapping, toneMappingExposure, outline, ibl, shadow, materials }`，其中 `ibl.pmremSigma` 和 `shadow.radius` 报告实际使用的参数。供 `verify_stage.py` 自动诊断阴影视锥利用率、塑料粗糙度聚集与中间金属度。
 
 ## 模型与测试钩子
 
@@ -32,7 +32,7 @@
 exposeTestHooks({ version: 3, profile, clock, director, stage, choreographer, model, falsify });
 ```
 
-- 对象式调用优先用 `clock` 作时间控制器，其次选 `director`，也支持 `scrubber`。省略 `falsify` 时自动委托 `model.falsify()`，显式覆盖时仍应返回真实比较结果。注册后设置 `window.__simulify` 和 `window.__ready = true`。[kit/timeline-director.js](../kit/timeline-director.js)
+- 对象式调用优先用 `clock` 作时间控制器，其次选 `director`，也支持 `scrubber`。省略 `falsify` 时自动委托 `model.falsify()`，显式覆盖时仍应返回真实比较结果。注册后设置 `window.__dimensify` 和 `window.__ready = true`。[kit/timeline-director.js](../kit/timeline-director.js)
 - `seek(t, { forceCamera = true } = {})` 将时间限制在时间轴范围内，向模型、同步回调和编排传递实际落点。钟绑定模型经订阅更新，其他模型由钩子同步。配置 `syncAll` 时只调用一次，编排在尚未评估时补一次。需要保留用户视角时用 `forceCamera: false`，日常脚本镜头使用 `stage.setCameraFromScript(pose)`。[kit/timeline-director.js](../kit/timeline-director.js)
 - `getTimelineInfo()`、`getActiveActorCount(t)`、`getGeometryAudit()`、`setCardinalView()`、`getFontAudit()` 提供验证所用的时间、角色、几何、镜位和字体信息。`enterExportMode()` / `exitExportMode()` 仍可隔离验收采样时的播放状态。深链解析与时间应用由 `parseUrlState()` /`applyUrlState()` 负责。[kit/timeline-director.js](../kit/timeline-director.js)
 
@@ -67,4 +67,4 @@ uv run scripts/verify_stage.py --root <dir> --entry index.html --probe "?stage=.
 
 通用硬门禁覆盖 console/page/request/GPU 错误、有效舞台、非空画布、紫帧、图表和文案。画布检查取 RGB 各通道空间标准差的最大值，要求大于 1.5，缺少 Pillow 或 NumPy 时画布检查失败。紫帧要求 `magentaRatio <= 0.015`，以 `R>210 & G<45 & B>210` 计数。可见图表至少 200×85。桌面和 390px 视口都检查导学溢出、水平裁切及 HUD 重叠。`split-bench` 工作栏允许纵向滚动。桌面舞台高度至少占视口 45%，宽度通常至少 45%，A/B 至少 40%。v2 起的字体检查需要至少两张已加载字面、零失败、物理背板对齐，且无命中的过小文字（CSS 小于 10.45px 或有效渲染小于 9.5px）。3D HTML-in-Canvas 遮挡与贴图像素密度记录为遥测。[scripts/verify_stage.py](../scripts/verify_stage.py)
 
-**Look-Dev 遥测、2× 特写裁片与汇总审稿单（v3.1）**：`verify_stage.py` 对主画布输出量化像素遥测（`colorEntropyBits < 3.0`、`dominantColorShare > 0.65`、`edgeDensity < 0.025`、`luminanceContrast < 55` 时发出顾问警告，`magentaRatio > 0.015` 触发硬失败）并读取 `stage.getTelemetry()` / `window.__SIMULIFY_TELEMETRY__`（阴影视锥利用率 `< 0.35`、非地面网格粗糙度聚团在 `[0.20, 0.45]` 或出现中间金属度 `0.2–0.7` 时发出警告，老工作台缺省时平滑降级）；同时在主桌面视口旁生成 2× 中心特写裁片 `*-closeup.png`，并将主图、特写、三视图/探针与 390px 窄屏帧拼成单张带标签审稿单 `*-contact-sheet.png` 写入回执 `contactSheet`。验收时务必打开审稿单、整图与 `*-closeup.png`，核对倒角锐度、材质角色分离、结构尺寸、方程、分拍节奏与故障工况。[scripts/verify_stage.py](../scripts/verify_stage.py)
+**Look-Dev 遥测、2× 特写裁片与汇总审稿单（v3.1）**：`verify_stage.py` 对主画布输出量化像素遥测（`colorEntropyBits < 3.0`、`dominantColorShare > 0.65`、`edgeDensity < 0.025`、`luminanceContrast < 55` 时发出顾问警告，`magentaRatio > 0.015` 触发硬失败）并读取 `stage.getTelemetry()` / `window.__DIMENSIFY_TELEMETRY__`（阴影视锥利用率 `< 0.35`、非地面网格粗糙度聚团在 `[0.20, 0.45]` 或出现中间金属度 `0.2–0.7` 时发出警告，老工作台缺省时平滑降级）；同时在主桌面视口旁生成 2× 中心特写裁片 `*-closeup.png`，并将主图、特写、三视图/探针与 390px 窄屏帧拼成单张带标签审稿单 `*-contact-sheet.png` 写入回执 `contactSheet`。验收时务必打开审稿单、整图与 `*-closeup.png`，核对倒角锐度、材质角色分离、结构尺寸、方程、分拍节奏与故障工况。[scripts/verify_stage.py](../scripts/verify_stage.py)

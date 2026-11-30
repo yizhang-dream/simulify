@@ -2,7 +2,7 @@
  * Unified Offline Four-Tier Typography & Crisp Canvas 2D Texture Utilities.
  *
  * Bridges CSS `@font-face` assets (`kit/fonts/fonts.css`) with DOM, SVG, and
- * Three.js / Canvas 2D rendering so every Simulify scene shares identical
+ * Three.js / Canvas 2D rendering so every Dimensify scene shares identical
  * publication-grade typography across Windows, macOS, and Linux — 100% offline.
  */
 
@@ -43,8 +43,8 @@ const PRELOAD_SPECIFIERS = Object.freeze([
   ['600 16px "Simulify Sans SC"', '中文字体'],
   ['400 16px "Newsreader"', 'Aa01'],
   ['italic 400 16px "Newsreader"', 'Aa01'],
-  ['500 20px "Newsreader"', 'Simulify'],
-  ['700 20px "Newsreader"', 'Simulify'],
+  ['500 20px "Newsreader"', 'Dimensify'],
+  ['700 20px "Newsreader"', 'Dimensify'],
   ['400 16px "Simulify Serif SC"', '中文字体原理'],
   ['600 20px "Simulify Serif SC"', '原理图解'],
   ['700 20px "Simulify Display SC"', '原理图解'],
@@ -109,7 +109,7 @@ export function getFontStack(role = 'sans') {
 }
 
 /**
- * Build a complete Canvas 2D `ctx.font` string for one of Simulify's four font tiers.
+ * Build a complete Canvas 2D `ctx.font` string for one of Dimensify's four font tiers.
  * Automatically appends offline CJK fallback chains for `'mono'` and `'sans'` so mixed
  * Latin/numeric/Chinese labels (e.g. `"+10 终点"`, `"起点 (2,0)"`) never fall back to
  * mismatched Latin-only monospace or legacy system fonts.
@@ -130,7 +130,7 @@ export function canvasFont(role = 'sans', px = 14, weight = 500, style) {
 }
 
 /**
- * Wait for Simulify's offline `@font-face` library (`document.fonts.ready` plus
+ * Wait for Dimensify's offline `@font-face` library (`document.fonts.ready` plus
  * proactive Canvas 2D face warmup) with a bounded timeout, and optionally invoke
  * a callback once fonts are settled.
  *

@@ -1,4 +1,4 @@
-"""Install offline Three.js and KaTeX runtimes and four-tier WOFF2 fonts into a Simulify project."""
+"""Install offline Three.js and KaTeX runtimes and four-tier WOFF2 fonts into a Dimensify project."""
 import argparse
 import shutil
 import subprocess
@@ -197,7 +197,7 @@ def _find_system_font(candidates: list[str]) -> Path | None:
 
 
 def collect_project_cjk_chars(project_dir: Path) -> set[str]:
-    """Scan a Simulify project directory for all CJK, punctuation, and math-arrow glyphs."""
+    """Scan a Dimensify project directory for all CJK, punctuation, and math-arrow glyphs."""
     root = Path(project_dir).resolve()
     if not root.is_dir():
         raise ValueError(f"CJK project directory does not exist or is not a directory: {root}")

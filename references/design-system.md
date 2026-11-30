@@ -1,4 +1,4 @@
-# Simulify v3.1 皮肤、双审美渲染档、布局与离线字体
+# Dimensify v3.1 皮肤、双审美渲染档、布局与离线字体
 
 全局用 `<html data-theme="…">` 选择皮肤。[kit/primer-tokens.css](../kit/primer-tokens.css) · [kit/theme-studio.css](../kit/theme-studio.css)
 

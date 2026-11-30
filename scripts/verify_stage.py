@@ -4,7 +4,7 @@
 # dependencies = ["playwright>=1.45", "numpy>=1.24", "pillow>=9.0"]
 # ///
 """
-Automated 3-viewport, deep-link, multi-beat, and Simulify v3.1 Layout-Aware 4D & Look-Dev Quality Oracle.
+Automated 3-viewport, deep-link, multi-beat, and Dimensify v3.1 Layout-Aware 4D & Look-Dev Quality Oracle.
 
 Spins up an ephemeral loopback HTTP server, verifies zero console/page/request errors,
 zero unintended guide-card overflow, mobile thumb-dock visibility, optional URL probes,
@@ -13,7 +13,7 @@ screenshots + a machine-readable JSON receipt.
 
 Rendering, layout, and typography checks are independent of the profile.
 PROFILE_GATES controls the severity of the 4D and 3D checks for v2/v3 benches
-(`window.__simulify.version >= 2` or `--strict-4d`). v1 benches retain legacy checks.
+(`window.__dimensify.version >= 2` or `--strict-4d`). v1 benches retain legacy checks.
 """
 
 import argparse
@@ -153,7 +153,7 @@ EVAL_FRAME_METRICS_JS = """(collectGeometry) => {
   const shellEl = document.querySelector('.artboard-shell');
   const layoutArchetype = shellEl?.dataset?.layout || 'fullbleed-hud';
   const thumbDock = document.querySelector('.thumb-dock');
-  const hook = window.__simulify || null;
+  const hook = window.__dimensify || window.__simulify || null;
   const stageObj = hook?.stage?.stage || hook?.stage || hook?.scene?.stage || null;
   const canvas = stageObj?.canvas || document.querySelector('.stage-canvas') || document.querySelector('canvas');
 
@@ -353,7 +353,7 @@ EVAL_FRAME_METRICS_JS = """(collectGeometry) => {
   for (const sel of truncSelectors) {
     for (const el of document.querySelectorAll(sel)) {
       const inCanvas = Boolean(el.closest('canvas'));
-      const inFallback = Boolean(el.closest('.simulify-html-fallback'));
+      const inFallback = Boolean(el.closest('.dimensify-html-fallback'));
       if (inCanvas || inFallback) {
         let belongsToActive = false;
         for (const activeEl of activeSurfaceEls) {
@@ -382,7 +382,7 @@ EVAL_FRAME_METRICS_JS = """(collectGeometry) => {
   const inspectTextEl = (el) => {
     if (!el || visitedTextEls.has(el)) return;
     visitedTextEls.add(el);
-    if (el.closest('.visually-hidden, .simulify-html-fallback, [data-hud-hidden="true"], [hidden]')) return;
+    if (el.closest('.visually-hidden, .dimensify-html-fallback, [data-hud-hidden="true"], [hidden]')) return;
     if (el.closest('sub, sup, .lm-sub, .lm-sup, .lm-subsup, .lm-op-upper, .lm-op-lower')) return;
 
     let hasDirectText = false;
@@ -460,7 +460,7 @@ EVAL_FRAME_METRICS_JS = """(collectGeometry) => {
     };
   }
 
-  // 7. Font audit (`window.__simulify.getFontAudit()` with direct fallback)
+  // 7. Font audit (`window.__dimensify.getFontAudit()` with direct fallback)
   let fontAudit = null;
   if (hook && typeof hook.getFontAudit === 'function') {
     fontAudit = hook.getFontAudit();
@@ -489,7 +489,7 @@ EVAL_FRAME_METRICS_JS = """(collectGeometry) => {
     };
   }
 
-  // 8. Geometry diversity audit (`window.__simulify.getGeometryAudit()`)
+  // 8. Geometry diversity audit (`window.__dimensify.getGeometryAudit()`)
   let geometryAudit = null;
   if (collectGeometry) {
     if (typeof hook?.getGeometryAudit === 'function') {
@@ -506,10 +506,10 @@ EVAL_FRAME_METRICS_JS = """(collectGeometry) => {
   try {
     if (typeof stageObj?.getTelemetry === 'function') {
       lookDevTelemetry = stageObj.getTelemetry();
-    } else if (typeof window.__SIMULIFY_TELEMETRY__ === 'function') {
-      lookDevTelemetry = window.__SIMULIFY_TELEMETRY__();
-    } else if (window.__SIMULIFY_TELEMETRY__ && typeof window.__SIMULIFY_TELEMETRY__ === 'object') {
-      lookDevTelemetry = window.__SIMULIFY_TELEMETRY__;
+    } else if (typeof window.__DIMENSIFY_TELEMETRY__ === 'function') {
+      lookDevTelemetry = window.__DIMENSIFY_TELEMETRY__();
+    } else if (window.__DIMENSIFY_TELEMETRY__ && typeof window.__DIMENSIFY_TELEMETRY__ === 'object') {
+      lookDevTelemetry = window.__DIMENSIFY_TELEMETRY__;
     }
   } catch (err) {
     lookDevTelemetry = { error: String(err) };
@@ -528,7 +528,7 @@ EVAL_FRAME_METRICS_JS = """(collectGeometry) => {
     title: document.title,
     layoutArchetype,
     ready: Boolean(window.__ready),
-    simulifyVersion: Number(hook?.version || 1),
+    dimensifyVersion: Number(hook?.version || 1),
     hasDirector: Boolean(hook && (hook.director || hook.clock)),
     directorState: hook?.director?.getState ? hook.director.getState() : null,
     guideOverflow,
@@ -875,8 +875,8 @@ def save_contact_sheet(results: list[dict], out_path: pathlib.Path) -> str | Non
 
 def evaluate_lookdev_scene_telemetry(raw_tel: dict | None) -> dict:
     """
-    Inspect optional engine/scene telemetry (`stage.getTelemetry()` / `window.__SIMULIFY_TELEMETRY__`)
-    matching Simulify v3.1 schema and produce advisory look-dev warnings while degrading gracefully
+    Inspect optional engine/scene telemetry (`stage.getTelemetry()` / `window.__DIMENSIFY_TELEMETRY__`)
+    matching Dimensify v3.1 schema and produce advisory look-dev warnings while degrading gracefully
     on older benches.
     """
     if not isinstance(raw_tel, dict) or raw_tel.get('error'):
@@ -983,7 +983,7 @@ def capture_initial_4d_snapshot(page) -> dict:
     """Read initial t=0 sparsity metadata BEFORE any multi-beat seek mutates timeline state."""
     return page.evaluate(
         """() => {
-          const wb = window.__simulify || {};
+          const wb = window.__dimensify || window.__simulify || {};
           const version = Number(wb.version || 1);
           const profile = typeof wb.getProfile === 'function' ? wb.getProfile() ?? wb.profile : wb.profile;
           const stage = wb.stage?.stage || wb.stage || wb.scene?.stage || null;
@@ -1077,7 +1077,7 @@ def run_multi_beat_audit(page, init_probe: dict, collect_geometry: bool) -> list
     # because HUD panels must remain visible to test real dock collisions and overflow).
     page.evaluate(
         """() => {
-          const wb = window.__simulify || {};
+          const wb = window.__dimensify || window.__simulify || {};
           wb.clock?.pause?.();
           wb.director?.pause?.();
         }"""
@@ -1087,7 +1087,7 @@ def run_multi_beat_audit(page, init_probe: dict, collect_geometry: bool) -> list
     for sample in samples:
         page.evaluate(
             """async (t) => {
-              const wb = window.__simulify || {};
+              const wb = window.__dimensify || window.__simulify || {};
               const stageObj = wb.stage?.stage || wb.stage || wb.scene?.stage || null;
               if (typeof wb.seek === 'function') {
                 await wb.seek(t);
@@ -1153,17 +1153,17 @@ def run_v2_4d_probes(page, init_probe: dict, strict_4d: bool, run_scrub: bool) -
     elif not init_probe['hasSeek'] or init_probe['dur'] <= 0.2:
         scrub = {
             'passed': False,
-            'reason': 'Missing window.__simulify.seek(t) or zero duration',
+            'reason': 'Missing window.__dimensify.seek(t) or zero duration',
             'dur': init_probe['dur'],
         }
     else:
         dur = init_probe['dur']
-        page.evaluate("() => window.__simulify.enterExportMode?.({ hud: 'hud', muteAudio: true })")
+        page.evaluate("() => (window.__dimensify || window.__simulify).enterExportMode?.({ hud: 'hud', muteAudio: true })")
 
         def seek_and_grab(frac: float) -> bytes:
             page.evaluate(
                 """async (t) => {
-                  const wb = window.__simulify || {};
+                  const wb = window.__dimensify || window.__simulify || {};
                   const stageObj = wb.stage?.stage || wb.stage || wb.scene?.stage || null;
                   await wb.seek(t);
                   if (stageObj?.htmlSurfaces?.flushPaint) {
@@ -1182,7 +1182,7 @@ def run_v2_4d_probes(page, init_probe: dict, strict_4d: bool, run_scrub: bool) -
         png_50a = seek_and_grab(0.5)
         png_90 = seek_and_grab(0.9)
         png_50b = seek_and_grab(0.5)
-        page.evaluate("() => window.__simulify.exitExportMode?.()")
+        page.evaluate("() => (window.__dimensify || window.__simulify).exitExportMode?.()")
 
         diff_10_50 = png_mean_abs_diff(png_10, png_50a)
         diff_50_90 = png_mean_abs_diff(png_50a, png_90)
@@ -1216,7 +1216,7 @@ def run_camera_ownership_probe(page, v2_active: bool, *, required: bool) -> dict
     """
     setup = page.evaluate(
         """(v2Active) => {
-          const wb = window.__simulify || {};
+          const wb = window.__dimensify || window.__simulify || {};
           const stageObj = wb.stage?.stage || wb.stage || wb.scene?.stage || null;
           const canvas = stageObj?.canvas || document.querySelector('canvas');
           if (!stageObj || !canvas || typeof stageObj.getCameraState !== 'function') {
@@ -1289,7 +1289,7 @@ def run_camera_ownership_probe(page, v2_active: bool, *, required: bool) -> dict
 
     after_drag = page.evaluate(
         """() => {
-          const wb = window.__simulify || {};
+          const wb = window.__dimensify || window.__simulify || {};
           const stageObj = wb.stage?.stage || wb.stage || wb.scene?.stage || null;
           return stageObj?.getCameraState?.() ?? null;
         }"""
@@ -1300,7 +1300,7 @@ def run_camera_ownership_probe(page, v2_active: bool, *, required: bool) -> dict
     if v2_active:
         page.evaluate(
             """() => {
-              const wb = window.__simulify || {};
+              const wb = window.__dimensify || window.__simulify || {};
               const stageObj = wb.stage?.stage || wb.stage || wb.scene?.stage || null;
               if (wb.choreographer && stageObj) {
                 const dur = Number(wb.clock?.duration || 20);
@@ -1312,7 +1312,7 @@ def run_camera_ownership_probe(page, v2_active: bool, *, required: bool) -> dict
 
     after_wait = page.evaluate(
         """() => {
-          const wb = window.__simulify || {};
+          const wb = window.__dimensify || window.__simulify || {};
           const stageObj = wb.stage?.stage || wb.stage || wb.scene?.stage || null;
           wb.clock?.pause?.();
           return stageObj?.getCameraState?.() ?? null;
@@ -1349,13 +1349,13 @@ def run_camera_ownership_probe(page, v2_active: bool, *, required: bool) -> dict
 def run_three_view_audit(page, init_probe: dict, shot_path: pathlib.Path) -> dict:
     """Capture cardinal Front / Side / Top / Iso views and check volumetric 3D LxWxH bounds."""
     has_hook = page.evaluate(
-        "() => typeof window.__simulify?.setCardinalView === 'function' || typeof (window.__simulify?.stage?.stage || window.__simulify?.stage || window.__simulify?.scene?.stage)?.setCardinalView === 'function'"
+        "() => { const h = window.__dimensify || window.__simulify; return typeof h?.setCardinalView === 'function' || typeof (h?.stage?.stage || h?.stage || h?.scene?.stage)?.setCardinalView === 'function'; }"
     )
     if not has_hook:
         return {
             'passed': False,
             'skipped': False,
-            'reason': 'Missing setCardinalView() on window.__simulify / stage',
+            'reason': 'Missing setCardinalView() on window.__dimensify / stage',
         }
 
     dur = float(init_probe.get('dur') or 0)
@@ -1363,7 +1363,7 @@ def run_three_view_audit(page, init_probe: dict, shot_path: pathlib.Path) -> dic
     if dur > 0:
         page.evaluate(
             """(t) => {
-              const h = window.__simulify;
+              const h = window.__dimensify || window.__simulify;
               if (h?.clock?.pause) h.clock.pause();
               else if (h?.director?.pause) h.director.pause();
               if (typeof h?.seek === 'function') h.seek(t);
@@ -1378,7 +1378,7 @@ def run_three_view_audit(page, init_probe: dict, shot_path: pathlib.Path) -> dic
     for vname in ('front', 'side', 'top', 'iso'):
         res = page.evaluate(
             """(v) => {
-              const h = window.__simulify;
+              const h = window.__dimensify || window.__simulify;
               if (typeof h?.setCardinalView === 'function') return h.setCardinalView(v, { unlock: true });
               const st = h?.stage?.stage || h?.stage || h?.scene?.stage || null;
               return st?.setCardinalView?.(v, { unlock: true }) ?? null;
@@ -1625,7 +1625,7 @@ def check_target(
         hud_ok = len(all_hud_overlaps) == 0
 
         falsify_res = metrics.get('falsifyResult')
-        is_v3 = metrics['simulifyVersion'] >= 3 or metrics['hasModel'] or (
+        is_v3 = metrics['dimensifyVersion'] >= 3 or metrics['hasModel'] or (
             isinstance(falsify_res, dict) and falsify_res.get('version') == 3
         )
         falsify_enforced = v2_active or is_v3
@@ -1684,7 +1684,7 @@ def check_target(
             geo_res = {
                 'passed': False,
                 'skipped': False,
-                'reason': 'Missing window.__simulify.getGeometryAudit()',
+                'reason': 'Missing window.__dimensify.getGeometryAudit()',
                 'sampleBeat': None,
                 'audit': None,
             }
@@ -1783,7 +1783,7 @@ def check_target(
 
         telemetry = {
             'v2Active': v2_active,
-            'simulifyVersion': metrics['simulifyVersion'],
+            'dimensifyVersion': metrics['dimensifyVersion'],
             'layoutArchetype': metrics.get('layoutArchetype', 'fullbleed-hud'),
             'rendererBackend': metrics['rendererBackend'],
             'requestedBackend': requested_backend,
@@ -1833,7 +1833,7 @@ def check_target(
 
 def main():
     parser = argparse.ArgumentParser(
-        description='Verify Simulify v3.1 pages across 3 viewports, multi-beat timelines, deep-links, 4D gates, and Look-Dev telemetry.'
+        description='Verify Dimensify v3.1 pages across 3 viewports, multi-beat timelines, deep-links, 4D gates, and Look-Dev telemetry.'
     )
     parser.add_argument('--root', required=True, help='Root directory to serve over HTTP')
     parser.add_argument('--entry', default='index.html', help='Entry URL relative to root')
@@ -1851,7 +1851,7 @@ def main():
         action='store_true',
         help='Verify CanvasDrawElement fallback when the bench mounts a 3D HtmlSurface',
     )
-    parser.add_argument('--strict-4d', action='store_true', help='Enforce Simulify v2 4D quality legs even on v1 benches')
+    parser.add_argument('--strict-4d', action='store_true', help='Enforce Dimensify v2 4D quality legs even on v1 benches')
     args = parser.parse_args()
 
     root_dir = pathlib.Path(args.root).resolve()
@@ -1881,7 +1881,7 @@ def main():
                         probe_page.goto(urljoin(base_url, entry_url(args.entry, args.backend, suffix)), wait_until='domcontentloaded')
                         probe_page.wait_for_function('window.__ready === true', timeout=12000)
                         no_hic_applied = probe_page.evaluate("""() => {
-                            const hook = window.__simulify;
+                            const hook = window.__dimensify || window.__simulify;
                             const stage = hook?.stage?.stage || hook?.stage || hook?.scene?.stage;
                             return (stage?.htmlSurfaces?.surfaces?.size ?? 0) > 0;
                         }""")

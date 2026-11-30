@@ -1,4 +1,4 @@
-# Simulify v3.1 原生真源、同构与雕塑
+# Dimensify v3.1 原生真源、同构与雕塑
 
 将读者必须理解的结构、状态转移与方程逐项映射到可见、可操纵、可复算的证据。Step 1 可用一行记录每个关键对象或定律、遗漏会带来的误解、舞台上的载体及可触发的故障工况。
 
@@ -15,7 +15,7 @@
 
 `mechanical-3d` 在建模前锁定 Front / Side / Top 正交蓝图和共享 `DIMENSIONS`，覆盖长宽高、标高、壁厚、间隙及运动包络。优先使用参数表和程序化正交图。用真实轮廓、曲率和连接关系塑形，盒体只用于确为盒状的部件。核对实物比例，再查自动几何门禁。`field-math` 和 `sandbox-direct` 锁定坐标范围、量纲与自由度，几何类门禁作为遥测。[engine-contract.md](engine-contract.md)
 
-雕塑工厂使用受光 PBR 材质，写入 `userData.simulifyGeoKind` 供审计。跨章节从同一工厂实例化部件，保持比例、材质语义、可操作提示和标注一致。[kit/geo-sculpt.js](../kit/geo-sculpt.js) · [primitives/](../primitives/)
+雕塑工厂使用受光 PBR 材质，写入 `userData.dimensifyGeoKind` 供审计。跨章节从同一工厂实例化部件，保持比例、材质语义、可操作提示和标注一致。[kit/geo-sculpt.js](../kit/geo-sculpt.js) · [primitives/](../primitives/)
 
 ### 五大跨学科泛用构造族
 1. **车削精密器物族（`'lathe'`）**：`createLathedSolid`、`createGlassVessel`（`ampoule` 安瓿 / `flask` 烧瓶 / `dome` 光学钟罩 / `lens` 透镜 + 黄铜领圈与 `setFillLevel()`）、`createSculptedProbe`（车削黄铜底座 + 陶瓷机身 + 发光光学冠 + 翼片方向指针）、`createBeaconLighthouse`（阶梯底座 + 菲涅尔棱镜环 + 光学灯室）。

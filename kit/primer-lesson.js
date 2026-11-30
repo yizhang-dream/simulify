@@ -1,5 +1,5 @@
 /**
- * Simulify Primer Lesson Shell (`kit/primer-lesson.js`).
+ * Dimensify Primer Lesson Shell (`kit/primer-lesson.js`).
  *
  * Dilum Primers-inspired guided isometric course UI supporting:
  * - Dual-level progression: bottom horizontal stage cards + right floating Steps / Explain / Tips card
@@ -163,7 +163,8 @@ export class FocusPinLayer {
 
     // Respect floating right lesson card so pin pills never clip behind it on narrower desktops
     let safeRight = width - 64;
-    const cardEl = this.container.parentElement?.querySelector?.('.pl-card');
+    const workspace = this.container.closest('.pl-main') ?? this.container.parentElement;
+    const cardEl = workspace?.querySelector('.pl-card');
     if (cardEl && width > 820) {
       const cRect = this.container.getBoundingClientRect?.();
       const kRect = cardEl.getBoundingClientRect?.();
@@ -830,10 +831,8 @@ export class PrimerLessonShell {
       id: 'stage-canvas',
       'aria-label': `${this.config.title || '3D 课程舞台'}。拖动可旋转视角。`,
     });
-    stageWrap.append(this._canvasEl);
-
-    // 3D Focus Pins overlay
     this._pinsHost = el('div', 'pl-pins');
+    stageWrap.append(this._canvasEl, this._pinsHost);
 
     // Top floating overlay bar
     const topbar = el('header', 'pl-topbar');
@@ -932,7 +931,7 @@ export class PrimerLessonShell {
     stageBar.append(this._stageTrackEl, navArrows);
     bottomDock.append(this._lessonChipBtn, stageBar);
 
-    main.append(backdrop, stageWrap, this._pinsHost, topbar, card, this._toastEl, bottomDock);
+    main.append(backdrop, stageWrap, topbar, card, this._toastEl, bottomDock);
 
     // 5. Catalog modal
     this._modalBackdrop = el('div', 'pl-modal-backdrop', { hidden: '' });

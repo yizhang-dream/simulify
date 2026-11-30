@@ -52,7 +52,7 @@ export function createSimModel({ params, solve, falsifyCases = [], clock = null 
     try {
       fn(...frame);
     } catch (error) {
-      console.error('Simulify model subscriber failed', error);
+      console.error('Dimensify model subscriber failed', error);
     }
   }
 

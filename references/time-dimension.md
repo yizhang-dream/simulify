@@ -1,4 +1,4 @@
-# Simulify v3.1 时间维度与交互节奏
+# Dimensify v3.1 时间维度与交互节奏
 
 连续演化使用一个 `SpacetimeClock`。将演进、变形、图表和公式绑定到同一时刻的 `solve(params, t)`，避免另起播放循环和依赖墙钟。即时直操题材可从完整的核心仪器或坐标系开场。多拍机制从关键对象起手，在观察到上一拍的问题时引入下一拍的结构、测量或故障工况。[kit/spacetime.js](../kit/spacetime.js)
 

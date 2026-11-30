@@ -1,4 +1,4 @@
-import { clamp, createSimModel, lerp } from 'simulify/model-core.js';
+import { clamp, createSimModel, lerp } from 'dimensify/model-core.js';
 
 export const DURATION = 12;
 export const STEPS = 36;

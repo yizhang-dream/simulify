@@ -1,48 +1,29 @@
-# Simulify v3.1
+# Dimensify
 
-[简体中文](README.zh-CN.md) · [Install](INSTALL.md) · [Agent skill](SKILL.md) · [Local gallery](examples/index.html) · [Live gallery](https://simulify.xn--ltr42g543b.cn/)
+[简体中文](README.zh-CN.md)
 
-Change one condition and see what happens. Give your agent a mechanism, a confusing result, or two alternatives. Simulify turns it into a scrubbable interactive experiment you can share.
+Think Archify for 4D (3D + time). Give your agent a mechanism or a what-if question, then change a condition, scrub back in time, and compare what happens.
 
-**[Try the cache and queue experiment](https://simulify.xn--ltr42g543b.cn/examples/cache-queue/)** · [Install for your agent](INSTALL.md)
+**[Try the open differential](https://simulify.xn--ltr42g543b.cn/examples/open-differential/)** · [Install](INSTALL.md)
 
-> Use Simulify to show why caching speeds up browsing but cannot absorb an order spike. Let me change the traffic, add a queue and compare the backlog at the same instant.
+[![Try the open differential](examples/thumbs/open-differential.png)](https://simulify.xn--ltr42g543b.cn/examples/open-differential/)
 
-[![Cache and queue tabletop](examples/cache-queue/queue.webp)](https://simulify.xn--ltr42g543b.cn/examples/cache-queue/)
+> Use Dimensify to show why an open differential loses drive when one wheel hits ice. Let me inspect the gears, switch the right wheel from dry road to ice, and compare the drive force.
 
-The guided course profile is `primer-lesson`. A short question can open directly on one working comparison. For a full guided course, scaffold with `python scripts/new_bench.py my-lesson --with-vendor --no-katex --serve`.
+## Build an experiment
 
-## Scientific workbenches
-
-| Profile | Use it for |
-|---|---|
-| `mechanical-3d` | Assemblies, linkages, and cutaways with a shared `DIMENSIONS` table and an orthographic Front / Side / Top blueprint. |
-| `field-math` | Scalar and vector fields, phase surfaces, waves, and optimization. |
-| `sandbox-direct` | Instruments and coordinate spaces learners can manipulate immediately. |
-
-Choose `fullbleed-hud` for a stage-first view, `split-bench` for a separate workspace, or `ab-compare` for synchronized views. `toggleZenMode()` hides peripheral panels within the current layout. The 6 CSS skins split into two crisp rendering tiers: **Primer Tactile Illustration** (`paper-ink`, `monochrome-print` — `NoToneMapping`, selective IBL, object-ID circular-AA ink outlines, analytical `fwidth()` grid) and **Studio Precision PBR** (`dark-studio`, `obsidian-gallery`, `bio-cutaway`, `blueprint` — `StudioLightformerEnvironment`, `NeutralToneMapping`, native 4× MSAA with chamfered highlights and tight `Box3` shadows). [Design system](references/design-system.md)
-
-## Quick start
-
-From the repository root, scaffold and serve a self-contained bench.
+This workflow is available in the current checkout. Run the scaffold from the repository root.
 
 ```bash
-python scripts/new_bench.py my-bench --title "My Mechanism" --profile mechanical-3d --layout split-bench --skin paper-ink --with-vendor --serve
+python scripts/new_bench.py my-bench --with-vendor --no-katex --serve
 ```
 
-Open the generated bench over HTTP. Use `--with-vendor` for a standalone directory with the Kit, reusable `primitives/`, modern Three.js, fonts, and KaTeX. Use `--no-katex` for benches without formulas. Shared mode is available for targets inside the repository. The standalone renderer supports WebGPU and WebGL2 through `three.webgpu.js`. [Local preview](http://127.0.0.1:8092/)
+The default `lesson` profile guides the reader through an experiment. Use `--profile workbench` for direct access to controls and measurements. The default `tactile` look uses paper and ink. Choose `--look studio` for a dark stage.
 
-Put the deterministic `solve(params, t)` and structured `falsifyCases` in `model.js`. `createSimModel()` shares one snapshot across 3D geometry, charts, code highlights, and live equations. The model kit also provides `rk4Step`, `integrateRK4`, and `bisectRoot`. [Scaffold](scripts/new_bench.py) · [Vendor setup](scripts/setup_vendor.py) · [Model core](kit/model-core.js) · [API declarations](kit/index.d.ts)
-
-Use WebGL2/WebGPU with DOM/CSS HUD and callouts by default. Opt into 3D HTML-in-Canvas for content attached to a surface inside the scene. Use `SpacetimeClock` and `SimulationTape` for reversible time and baseline overlays, and add progressive reveal when multiple beats serve the explanation. [Architecture](references/stage-architecture.md) · [Time and interaction](references/time-dimension.md)
-
-## Verification and handoff
+Define `solve(params, t)` and the cases that test it in `model.js`. Preview the experiment on port 8092. When it is ready, run the checks from a second terminal and inspect the resulting screenshots.
 
 ```bash
-node tests/run-tests.mjs
-uv run scripts/verify_stage.py --root my-bench --entry index.html
+python scripts/finalize.py my-bench
 ```
 
-The browser verifier writes multi-viewport screenshots, a 2× close-up crop, a labeled contact sheet (`*-contact-sheet.png`), look-dev pixel/scene telemetry (including magenta-frame detection), and a JSON receipt. Inspect the contact sheet, rendered stills, close-up bevels, and failure modes against the mechanism and its source. [Profile gate matrix](references/engine-contract.md)
-
-Use `archify` for pure 2D flowcharts and `onetake` for motion-video production.
+[Agent skill](SKILL.md) · [Authoring and design reference](references/design-system.md)

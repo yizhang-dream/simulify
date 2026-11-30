@@ -1,14 +1,14 @@
 {
-  "name": "simulify",
-  "description": "Simulify plugin marketplace",
+  "name": "dimensify",
+  "description": "Dimensify plugin marketplace",
   "owner": {
     "name": "yizhang-dream"
   },
   "plugins": [
     {
-      "name": "simulify",
+      "name": "dimensify",
       "source": "./",
-      "description": "Turn a mechanism or a what-if question into an offline interactive experiment. Change a condition, rewind time and compare outcomes. Build guided isometric lessons and scientific 3D workbenches with Simulify.",
+      "description": "Build interactive 4D experiments (3D plus time). Change a condition, rewind time, and compare what happens.",
       "version": "3.1.0",
       "category": "visualization"
     }

@@ -1,4 +1,4 @@
-# Simulify v3.1 静态目录与运行架构
+# Dimensify v3.1 静态目录与运行架构
 
 交付目录包含 HTML、ESM、CSS 和本地 Three.js、WOFF2、KaTeX。用本地 HTTP 服务或静态站点打开。浏览器加载模块需要 HTTP。`kit/index.d.ts` 是公开 API 入口，按核心交互选用模块。视频制片交给 `onetake`，纯二维流程图交给 `archify`。[kit/index.d.ts](../kit/index.d.ts)
 

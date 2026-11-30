@@ -1,5 +1,5 @@
 /**
- * Simulify v2.2 Multi-Archetype Layout & Viewport Chrome Controllers (`kit/layout-shell.js`).
+ * Dimensify v2.2 Multi-Archetype Layout & Viewport Chrome Controllers (`kit/layout-shell.js`).
  *
  * Zero-dependency helpers powering:
  * - `WipeCompareController`: draggable + keyboard-accessible A/B wipe curtain (`ab-compare`)
@@ -40,7 +40,7 @@ export const ICONS = Object.freeze({
 });
 
 /**
- * Toggle Zen / Immersion Deck mode (`data-zen="true"`) on a Simulify shell element.
+ * Toggle Zen / Immersion Deck mode (`data-zen="true"`) on a Dimensify shell element.
  * @param {HTMLElement} shellEl
  * @param {boolean} [force]
  * @returns {boolean} Active Zen state

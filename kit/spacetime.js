@@ -1,5 +1,5 @@
 /**
- * Simulify v2 4D Spacetime Engine:
+ * Dimensify v2 4D Spacetime Engine:
  * - SpacetimeClock: single master deterministic clock (0 -> totalDuration) with
  *   continuous reversible global scrubbing, speed dilation, beat/act bookmarks,
  *   and manual export/test stepping (disabling internal rAF).
@@ -530,7 +530,7 @@ export class SpacetimeClock {
     return this.jumpToBeat(prevIdx, opts);
   }
 
-  /** Return unified v2 timeline manifest for `window.__simulify.getTimelineInfo()`. */
+  /** Return unified v2 timeline manifest for `window.__dimensify.getTimelineInfo()`. */
   getTimelineInfo() {
     return {
       mode: 'spacetime',
