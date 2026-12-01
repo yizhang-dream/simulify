@@ -132,7 +132,7 @@ function demonstration(tau, table, wall, windProb) {
   return { ...probePose(edge, smooth((tau - begin) / (end - begin))), branches };
 }
 
-function solve(params, t) {
+export function solve(params, t) {
   const tau = clamp(t, 0, DURATION);
   const beatIndex = BEATS.findIndex(({ end }, i) => tau < end || i === BEATS.length - 1);
   const beat = BEATS[beatIndex];

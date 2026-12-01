@@ -2,16 +2,16 @@
 name: dimensify
 description: >-
   Build an offline, interactive 3D+T textbook or mechanism experiment with rewindable time.
-  Default Plan 1 (CoralBook 4D) pairs full-density scrollable prose, KaTeX equations, and
+  CoralBook 4D is the only authoring style. It pairs full-density scrollable prose, KaTeX equations, and
   interactive tables on the left with a sticky orbitable Coral-Hatched 3D+T stage on the right.
   Route static diagrams to Archify and rendered videos to Onetake.
 ---
 
-# Dimensify · 3D + time (Plan 1: CoralBook 4D)
+# Dimensify · 3D + time · CoralBook 4D
 
-Turn a textbook chapter, mechanism, or what-if question into an **offline interactive 3D+T CoralBook** without sacrificing textbook rigor or speed. Keep full definitions, derivations, KaTeX equations, and interactive tables in the scrollable reading pane on the left, while one shared, orbitable **Coral-Hatched 3D+T** stage stays pinned on the right and choreographs every operation over time. If a 2D static diagram already answers the question, use Archify.
+Turn a textbook chapter, mechanism, or what-if question into an **offline interactive 3D+T CoralBook** without sacrificing textbook rigor or speed. Keep full definitions, derivations, KaTeX equations, and interactive tables in the scrollable reading pane on the left, while one shared, orthographic, orbitable **Coral-Hatched 3D+T** stage stays pinned on the right and choreographs every operation over time. If a 2D static diagram already answers the question, use Archify.
 
-## Default Plan 1 · CoralBook 4D (`--profile book`)
+## Scaffold a CoralBook 4D chapter
 
 From the skill root, scaffold a self-contained offline CoralBook chapter in the user's workspace:
 
@@ -19,9 +19,9 @@ From the skill root, scaffold a self-contained offline CoralBook chapter in the 
 python scripts/new_bench.py "<demo-dir>" --title "<title>" --with-vendor
 ```
 
-The default `--profile book` creates only three small files (`index.html`, `book.js`, `stage.js`) backed by [kit/coral-book-4d.js](kit/coral-book-4d.js) and [kit/coral-book-4d.css](kit/coral-book-4d.css). Keep authoring fast by writing **only chapter content + pure math/choreography**, never hand-writing layout CSS, custom camera rigs, or raw PBR lighting.
+The scaffold creates only three small files (`index.html`, `book.js`, `stage.js`) backed by [kit/coral-book-4d.js](kit/coral-book-4d.js) and [kit/coral-book-4d.css](kit/coral-book-4d.css). Keep authoring fast by writing **only chapter content + pure math/choreography**, never hand-writing layout CSS, custom camera rigs, or raw PBR lighting.
 
-### Four non-negotiable rules for Plan 1
+### Authoring contract
 
 1. **Preserve 100% textbook density (never dumb down into 3-line cards)**:
    - Keep full definitions, theorem/derivation boxes (`<aside class="cb-definition">`), offline KaTeX (`\(...\)` / `\[...\]`), and complete interactive tables (`data-cell`, `data-state`, `data-table`) in `book.js`.
@@ -34,10 +34,9 @@ The default `--profile book` creates only three small files (`index.html`, `book
      - **04 状态更新与延迟标牌 (`0.68–1.00`)**: extrude destination pillars/metrics **after** arrival and pop floating result callouts (`projectNote`) only once landed.
    - Support smooth reverse scrubbing on continuous time `t`, plus **4D Ghost comparison** (`ghost` baseline overlay in the same 3D space at the same timestamp `t`).
 3. **Locked Coral-Hatched Architectural Print look**:
-   - Always build 3D solids through `createCoralStage` + `stage.material(...)` (`printFill` NPR shader: warm paper top, charcoal-ink shadow side, 45° screen-space coral hatching lit side) + `stage.solid(...)` (`EdgesGeometry` ink outlines), supporting both light and dark themes cleanly.
+   - Always build 3D solids through `createCoralStage` + `stage.material(...)` (`printFill` NPR shader: warm paper top #FAF6EE, charcoal shadow #1C1B19, 45° screen-space coral hatching #E05A47) + `stage.solid(...)` (`EdgesGeometry` ink outlines), supporting both light and dark themes cleanly.
    - Reference flagship example: [examples/rl-ch1-book/book.js](examples/rl-ch1-book/book.js) and [examples/rl-ch1-book/stage.js](examples/rl-ch1-book/stage.js).
-4. **Alternative profiles when needed**:
-   - Use `--profile workbench` for pure standalone mechanical cutaway sandboxes (`open-differential` style) or `--profile lesson` for legacy single-stage step lessons. Add `--no-katex` only when there are zero equations. See [topic fit](references/topic-fit.md).
+Use Archify for static 2D relationships and Onetake for a rendered video. See [topic fit](references/topic-fit.md).
 
 ## Preview & Finalize
 
@@ -58,5 +57,5 @@ Fix the first failing gate and rerun (`--json` for full list). Always visually i
 ## Read when needed
 
 - For source evidence, units or an uncertain mechanism, use [grounding](references/grounding-discovery.md). For precise mechanical assemblies, use [dimensions and orthographic views](references/fidelity-isomorphism.md).
-- For CoralBook 4D primitives (`createCoralStage`, `createCoralBoard`, `mountCoralBook`, `ramp`, `JoinedArc`), inspect [kit/coral-book-4d.js](kit/coral-book-4d.js). For legacy workbench APIs, consult [Kit declarations](kit/index.d.ts) and the [time guide](references/time-dimension.md).
-- For render or verifier failures, use the [engine contract](references/engine-contract.md), [design system](references/design-system.md), and [stage architecture](references/stage-architecture.md).
+- For CoralBook 4D primitives (`createCoralStage`, `createCoralBoard`, `mountCoralBook`, `ramp`, `JoinedArc`), inspect [kit/coral-book-4d.js](kit/coral-book-4d.js).
+- See the [design system](references/design-system.md) for the material, reading layout, theme and playback contracts.

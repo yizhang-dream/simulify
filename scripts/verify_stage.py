@@ -809,6 +809,8 @@ def save_contact_sheet(results: list[dict], out_path: pathlib.Path) -> str | Non
 
     primary = results[0]
     add_tile(f'MAIN {primary.get("viewport", "")}'.strip(), primary.get('screenshot'))
+    for label, path in primary.get('frames', {}).items():
+        add_tile(label.upper(), path)
     add_tile('2x CLOSEUP', primary.get('closeupScreenshot'))
 
     three_shots = (primary.get('oracle') or {}).get('threeViews', {}).get('screenshots') or {}
@@ -1424,6 +1426,148 @@ def run_three_view_audit(page, init_probe: dict, shot_path: pathlib.Path) -> dic
     }
 
 
+def coral_print_pixels(png, dpr):
+    rgb = np.asarray(Image.open(io.BytesIO(png)).convert('RGB'), dtype=np.int16)
+    def near(color, tolerance):
+        return (np.abs(rgb - color).max(axis=2) <= tolerance)
+    paper = near((250, 246, 238), 3)
+    ink = near((28, 27, 25), 4)
+    r, g, b = rgb.transpose(2, 0, 1)
+    coral = (r > 185) & (r - g > 52) & (g - b > 4) & (g < 184)
+    # A 45-degree stroke persists along one diagonal. A flat coral patch
+    # persists equally in both directions and contributes no oriented pairs.
+    d = max(1, round(2 * dpr))
+    along = (coral[d:, :-d] & coral[:-d, d:]).sum()
+    across = (coral[d:, d:] & coral[:-d, :-d]).sum()
+    oriented = int(along) - int(across)
+    return {'paperPixels': int(paper.sum()), 'inkPixels': int(ink.sum()),
+            'coralPixels': int(coral.sum()), 'diagonalPairs': oriented,
+            'passed': bool(paper.sum() > 80 and ink.sum() > 40 and oriented > 20 * dpr)}
+
+
+def check_coral(page, shot, primary, dpr, errors):
+    width, height = page.viewport_size['width'], page.viewport_size['height']
+    failures, frames, metrics = [], {}, {}
+    result = dict(effectiveProfile='coral-book-4d', viewport=f'{width}x{height}', url=page.url,
+                  screenshot=str(shot), frames=frames, failures=failures, metrics=metrics, **errors)
+    shot.parent.mkdir(parents=True, exist_ok=True)
+    canvas = page.locator('.cb-viewport canvas').first
+    def pixels():
+        return canvas.screenshot(style='.cb-viewport > :not(canvas) { visibility: hidden !important }')
+    def frame(label):
+        path = shot.with_name(f'{shot.stem}-{label}.png')
+        page.screenshot(path=str(path))
+        frames[label] = str(path)
+    def seek(t):
+        page.evaluate("t => window.__dimensifyTest.seek(t)", t)
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        return page.evaluate("""() => {
+          const hook = window.__dimensifyTest;
+          const seen = new WeakSet();
+          function finite(value) {
+            if (typeof value === 'number') return Number.isFinite(value);
+            if (!value || typeof value !== 'object' || seen.has(value)) return true;
+            seen.add(value);
+            return Object.values(value).every(finite);
+          }
+          if (!hook.api.frame || !finite(hook.api.frame)) throw Error('empty or non-finite stage frame');
+          return hook.getState();
+        }""")
+    def require(condition, name):
+        if not condition:
+            failures.append(name)
+    try:
+        page.screenshot(path=str(shot))
+        layout = page.evaluate("""() => {
+          const q = s => document.querySelector(s);
+          const excess = el => el.scrollWidth - el.clientWidth;
+          return {ready: window.__ready && !!window.__dimensifyTest?.ready,
+            overflow: Math.max(...[document.documentElement, q('.cb-reader'), q('.cb-stage'),
+              q('.cb-top'), q('.cb-transport')].map(excess)),
+            math: document.querySelectorAll('.cb-reader .katex math').length,
+            mathErrors: document.querySelectorAll('.katex-error').length,
+            plainMath: q('.cb').dataset.math === 'plain',
+            rawMath: /\\\\[[(]/.test(q('.cb-reader').textContent),
+            styledMath: getComputedStyle(q('.katex') || q('.cb-reader')).fontFamily.includes('KaTeX'),
+            canvasHeight: q('.cb-viewport canvas')?.clientHeight || 0}
+        }""")
+        metrics.update(layout)
+        require(layout['ready'], 'missing ready CoralBook hook')
+        require(layout['overflow'] <= 1, 'horizontal overflow')
+        math_ok = layout['plainMath'] or (layout['math'] and layout['styledMath'])
+        require(math_ok and not layout['mathErrors'] and not layout['rawMath'], 'KaTeX')
+        require(layout['canvasHeight'] >= 100, 'canvas too small')
+        light_color = page.locator('.cb').evaluate("e => getComputedStyle(e).backgroundColor")
+        state = seek(0)
+        first = pixels()
+        metrics['print'] = coral_print_pixels(first, dpr)
+        require(metrics['print']['passed'], 'paper / ink / diagonal coral hatch')
+        if primary:
+            page.locator('.cb-follow input').uncheck()
+            phase_images = []
+            for phase, (label, fraction) in enumerate(zip(('prepare', 'flight', 'landing', 'settle'), (.16, .46, .73, .94))):
+                t = fraction * state['stepDuration']
+                require(seek(t)['phase'] == phase, f'{label} phase')
+                phase_images.append((t, pixels()))
+                frame(label)
+            changes = [png_mean_abs_diff(a[1], b[1]) for a, b in zip(phase_images, phase_images[1:])]
+            t, snapshot = phase_images[1]
+            seek(t)
+            rewind = png_mean_abs_diff(snapshot, pixels())
+            metrics.update(phaseDiff=changes, rewindDiff=rewind)
+            require(min(changes) > .025 and rewind < .015, 'temporal motion / deterministic rewind')
+            t, snapshot = phase_images[-1]
+            slider = page.locator('.cb-reader input[type=range][data-param]').first
+            if slider.count():
+                key = slider.evaluate("s => s.value === s.min ? 'End' : 'Home'")
+                slider.press(key)
+                # The input may enable Ghost automatically. Measure both states
+                # for the same parameter and time, independent of that UI policy.
+                page.evaluate("window.__dimensifyTest.setGhost(false)")
+                seek(t)
+                snapshot = pixels()
+            else:
+                seek(t)
+            page.locator('.cb-ghost input').check()
+            metrics['ghostDiff'] = png_mean_abs_diff(snapshot, pixels())
+            require(page.evaluate('window.__dimensifyTest.getState().ghost') and metrics['ghostDiff'] > .025, 'Ghost overlay')
+            frame('ghost')
+            page.locator('.cb-theme').click()
+            dark_color = page.locator('.cb').evaluate("e => getComputedStyle(e).backgroundColor")
+            require(page.evaluate('window.__dimensifyTest.getState().dark') and dark_color != light_color, 'dark theme')
+            frame('dark')
+            page.locator('.cb-theme').click()
+            require(page.locator('.cb').evaluate("e => getComputedStyle(e).backgroundColor") == light_color, 'light theme restore')
+            page.locator('.cb-ghost input').uncheck()
+            seek(t)
+            camera_home = pixels()
+            for view in ('正视', '俯视', '复位'):
+                page.locator('.cb-cameras').get_by_role('button', name=view).click()
+                page.wait_for_function("!window.__dimensifyTest.getState().cameraMoving")
+                delta = png_mean_abs_diff(camera_home, pixels())
+                metrics.setdefault('viewDiff', {})[view] = delta
+                require(delta < .05 if view == '复位' else delta > .3, f'camera {view}')
+            timeline = page.locator('.cb-timebar')
+            timeline.focus()
+            timeline.press('End')
+            require(page.evaluate('window.__dimensifyTest.getState().time') == state['duration'], 'timeline end')
+            timeline.press('Home')
+            require(page.evaluate('window.__dimensifyTest.getState().time') == 0, 'timeline rewind')
+            # Stop reading-driven transitions before the click so that a scroll
+            # or hover alone cannot satisfy the replay test.
+            replay = page.locator('.cb-table [data-step], .cb-table [data-cell]:not(:disabled)').last
+            if replay.count():
+                replay.scroll_into_view_if_needed()
+                seek(0)
+                replay.click()
+                page.wait_for_function("window.__dimensifyTest.getState().playing", timeout=3500)
+                frame('table')
+    except Exception as exc:
+        failures.append(str(exc))
+    result['passed'] = not failures and not any(errors.values())
+    return result
+
+
 def check_target(
     browser,
     base_url: str,
@@ -1480,6 +1624,15 @@ def check_target(
             }"""
         )
         page.wait_for_timeout(350)
+
+        if page.locator('link[href*="coral-book-4d.css"]').count() or page.evaluate(
+                "window.__dimensify?.profile === 'coral-book-4d'"):
+            try:
+                return check_coral(page, shot_path, run_4d_checks, dpr,
+                                   dict(consoleErrors=console_errors, gpuErrors=gpu_errors,
+                                        pageErrors=page_errors, failedRequests=failed_requests))
+            finally:
+                ctx.close()
 
         init_probe = capture_initial_4d_snapshot(page)
         v2_active = (init_probe['version'] >= 2) or strict_4d
@@ -1962,6 +2115,9 @@ def main():
         print(f'Contact sheet: {contact_sheet}')
     for r in results:
         tag = 'PASS' if r['passed'] else 'FAIL'
+        if r['effectiveProfile'] == 'coral-book-4d':
+            print(f"  [{tag}] CoralBook {r['viewport']} | {r['failures'] or r['metrics']}")
+            continue
         ora = r.get('oracle', {})
         tel = r.get('telemetry', {})
         p_str = 'OK' if ora.get('prose', {}).get('passed') else f'FAIL({",".join(ora.get("prose", {}).get("hits", []))})'

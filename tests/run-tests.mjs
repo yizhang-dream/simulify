@@ -2564,6 +2564,15 @@ const sharedRoot = fs.mkdtempSync(path.join(ROOT, 'examples', '.test-benches-'))
 try {
   const runPython = (args) => spawnSync(python, ['-B', ...args], { cwd: ROOT, encoding: 'utf8' });
   const rejected = path.join(benchRoot, 'rejected');
+  const help = runPython(['scripts/new_bench.py', '--help']);
+  assert.equal(help.status, 0);
+  assert.doesNotMatch(help.stdout, /--(?:profile|legacy|look|layout|skin)/);
+  for (const flags of [['--profile', 'lesson'], ['--profile', 'workbench'], ['--look', 'studio'],
+                       ['--skin', 'blueprint'], ['--layout', 'split-bench']]) {
+    const result = runPython(['scripts/new_bench.py', rejected, ...flags]);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /locked to CoralBook 4D/);
+  }
   const outsideTargets = [rejected];
   if (process.platform === 'win32') {
     const alternate = path.parse(ROOT).root.toUpperCase() === 'Z:\\' ? 'Y:' : 'Z:';
@@ -2603,7 +2612,7 @@ sys.path.insert(0, 'scripts')
 import new_bench
 
 target = Path(sys.argv[1])
-sys.argv = ['new_bench.py', str(target), '--with-vendor', '--no-katex']
+sys.argv = ['new_bench.py', str(target), '--with-vendor']
 def partial_vendor(command, **kwargs):
     staged = Path(command[3])
     (staged / 'vendor').mkdir()
@@ -2619,6 +2628,8 @@ with patch.object(new_bench.subprocess, 'run', side_effect=partial_vendor):
 assert [p.name for p in target.iterdir()] == ['keep.txt']
 `, retryTarget], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
   execFileSync(python, ['-B', 'scripts/new_bench.py', retryTarget, '--with-vendor', '--no-katex'], { cwd: ROOT });
+  assert.doesNotMatch(fs.readFileSync(path.join(retryTarget, 'book.js'), 'utf8'), /\\[(\[]/);
+  assert.ok(!fs.existsSync(path.join(retryTarget, 'kit', 'katex')));
   const coralBookTarget = path.join(benchRoot, 'coral book');
   execFileSync(python, ['-B', 'scripts/new_bench.py', coralBookTarget, '--title', '立体精读 <测试 & 4D>', '--with-vendor'], {
     cwd: ROOT, env: { ...process.env, npm_config_offline: 'true' },
@@ -2633,6 +2644,46 @@ assert [p.name for p in target.iterdir()] == ['keep.txt']
     const source = fs.readFileSync(path.join(coralBookTarget, file), 'utf8');
     execFileSync(process.execPath, ['--input-type=module', '--check'], { input: source });
   }
+  const stageFile = path.join(coralBookTarget, 'stage.js');
+  const stageSource = fs.readFileSync(stageFile, 'utf8');
+  const { evaluateStep } = await import(pathToFileURL(stageFile));
+  for (const rate of [0.1, 0.7, 1]) {
+    for (const t of [0, 0.46, 0.73, 1, 1.46, 1.73, 2]) {
+      const frame = evaluateStep(t, { rate }, true);
+      assert.ok(Math.abs(frame.deckMass + frame.airborne - 1) < 1e-12);
+      assert.deepEqual(frame.base, evaluateStep(t, { rate: 0.7 }).mass);
+    }
+    assert.deepEqual(evaluateStep(1.46, { rate }).loads, [(1 - rate) * rate, rate * rate]);
+  }
+  function expectGate(code, source, file = stageFile) {
+    const original = fs.readFileSync(file, 'utf8');
+    try {
+      fs.writeFileSync(file, source);
+      const result = runPython(['scripts/finalize.py', coralBookTarget, '--json']);
+      assert.equal(result.status, 1, result.stderr);
+      const failed = JSON.parse(result.stdout).gates.find(g => g.status === 'fail');
+      assert.ok(failed.issues.some(i => i.code === code), JSON.stringify(failed));
+    } finally {
+      fs.writeFileSync(file, original);
+    }
+  }
+  for (const forbidden of ['MeshStandardMaterial', 'MeshPhysicalMaterial', 'MeshPhongMaterial',
+                            'MeshLambertMaterial', 'RoomEnvironment', 'scene.environment = null']) {
+    expectGate('lint/coral-style', stageSource + '\n' + forbidden);
+  }
+  const indexFile = path.join(coralBookTarget, 'index.html');
+  for (const html of [bookHtml.replace('coral-book-4d.css', 'other.css'),
+                      bookHtml.replace('coral-book-4d.js', 'other.js'),
+                      bookHtml.replace('= mountCoralBook(', '= other('),
+                      bookHtml.replace('<body>', '<body data-theme="dark-studio">'),
+                      ...['primer-tokens.css', 'theme-studio.css'].map(css =>
+                        bookHtml.replace('</head>', '<link rel="stylesheet" href="' + css + '"></head>'))]) {
+    expectGate('lint/coral-style', html, indexFile);
+  }
+  expectGate('lint/coral-style', stageSource.replaceAll('createCoralStage(', 'other('));
+  expectGate('phys/non-finite', stageSource.replace('step, u, phase,', 'probe: NaN, step, u, phase,'));
+  expectGate('phys/nondeterministic', stageSource.replace('step, u, phase,', 'probe: Math.random(), step, u, phase,'));
+  console.log('[OK] CoralBook style lock, finite deterministic motion, transfer mass and Ghost regression checks');
   const targets = [
     { name: 'primer lesson', layout: 'primer-lesson', profile: 'primer-lesson', skin: 'paper-ink', extra: ['--with-vendor', '--no-katex'] },
     { name: 'vendored bench', layout: 'split-bench', profile: 'field-math', skin: 'blueprint', extra: ['--with-vendor', '--no-katex'] },
@@ -2644,7 +2695,7 @@ assert [p.name for p in target.iterdir()] == ['keep.txt']
     const vendored = extra.includes('--with-vendor');
     const target = path.join(vendored ? benchRoot : sharedRoot, name);
     execFileSync(python, ['-B', 'scripts/new_bench.py', target, '--title', '<测试 & bench>',
-      '--profile', profile, '--layout', layout, '--skin', skin, ...extra], {
+      '--legacy', '--profile', profile, '--layout', layout, '--skin', skin, ...extra], {
       cwd: ROOT, env: { ...process.env, npm_config_offline: 'true' },
     });
     const html = fs.readFileSync(path.join(target, 'index.html'), 'utf8');

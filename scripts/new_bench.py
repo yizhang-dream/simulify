@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a minimal Dimensify 3D bench. Serve the bench and its assets over HTTP."""
+"""Create a CoralBook 4D interactive chapter. Serve the bench and its assets over HTTP."""
 import argparse
 import functools
 import http.server
@@ -495,10 +495,12 @@ const NODES = [
   { id: 'B', x: 0.0, z: 0, label: 'B' },
   { id: 'C', x: 2.2, z: 0, label: 'C' },
 ];
-const STEPS = 2;
+export const DURATION = 2;
+export const DEFAULTS = { rate: 0.7 };
+export const PARAM_BOUNDS = { rate: [0.1, 1] };
 const PHASES = ['展开弧线', '实体跃迁', '落点反馈', '柱体生长'];
 
-function solve(params) {
+function distribution(params) {
   const r = Math.max(0.1, Math.min(1, params.rate));
   const d0 = [1, 0, 0];
   const d1 = [1 - r, r, 0];
@@ -506,10 +508,43 @@ function solve(params) {
   return { rate: r, dists: [d0, d1, d2] };
 }
 
+const baseline = distribution(DEFAULTS);
+
+export function evaluateStep(time, params = DEFAULTS, ghost = false) {
+  const snap = distribution(params);
+  const step = Math.min(DURATION - 1, Math.floor(time));
+  const u = time - step;
+  const drain = ramp(u, 0.20, 0.65);
+  const deposit = ramp(u, 0.68, 0.98);
+  const flight = ramp(u, 0.22, 0.65);
+  const airborne = drain - deposit;
+  const spring = Math.max(0, Math.min(1, (u - 0.65) / 0.17));
+  const start = snap.dists[step];
+  const end = snap.dists[step + 1];
+  const bStart = baseline.dists[step];
+  const loads = start.slice(0, 2).map(v => v * snap.rate);
+  function onDeck(values, rate) {
+    return values.map((v, i) => v - (i < 2 ? v * rate * drain : 0)
+      + (i > 0 ? values[i - 1] * rate * deposit : 0));
+  }
+  const mass = onDeck(start, snap.rate);
+  const base = ghost ? onDeck(bStart, baseline.rate) : [0, 0, 0];
+  const phase = u < 0.22 ? 0 : u < 0.65 ? 1 : u < 0.82 ? 2 : 3;
+  return {
+    step, u, phase, phaseName: PHASES[phase],
+    mass, base, loads, flight, airborne: airborne * (loads[0] + loads[1]), transit: airborne,
+    draw: ramp(u, 0, 0.22), opacity: 1 - ramp(u, 0.80, 1),
+    dip: -0.05 * Math.sin(2 * Math.PI * spring) * (1 - spring) ** 2 * 2,
+    notePos: [NODES[step + 1].x, 0.85 + 1.65 * end[step + 1], NODES[step + 1].z],
+    note: `${NODES[step + 1].id} = ${end[step + 1].toFixed(2)}`,
+    noteAlpha: ramp(u, 0.72, 0.82),
+    deckMass: mass.reduce((a, b) => a + b, 0),
+  };
+}
+
+
 export function createStage(host) {
-  let params = { rate: 0.7 };
-  let selected = -1;
-  const baseline = solve({ rate: 0.7 });
+  let params = { ...DEFAULTS };
   const stage = createCoralStage(host, { home: [0, 0.35, 0], offset: [5.8, 6.4, 8.8] });
   const box = new THREE.BoxGeometry();
   const cyl = new THREE.CylinderGeometry(0.42, 0.42, 1, 28);
@@ -550,36 +585,8 @@ export function createStage(host) {
     return { from: a, to: b, curve, tube, puck, shadow };
   });
 
-  function evaluate(time, _action, ghost) {
-    const snap = solve(params);
-    const step = Math.min(STEPS - 1, Math.floor(time));
-    const u = time - step;
-    const drain = ramp(u, 0.20, 0.65);
-    const deposit = ramp(u, 0.68, 0.98);
-    const flight = ramp(u, 0.22, 0.65);
-    const airborne = drain - deposit;
-    const spring = Math.max(0, Math.min(1, (u - 0.65) / 0.17));
-    const start = snap.dists[step];
-    const end = snap.dists[step + 1];
-    const bStart = baseline.dists[step];
-    const bEnd = baseline.dists[step + 1];
-    const activeRoute = step;
-    const mass = start.map((v, i) => v * (1 - drain) + end[i] * deposit);
-    const base = ghost ? bStart.map((v, i) => v * (1 - drain) + bEnd[i] * deposit) : [0, 0, 0];
-    const phase = u < 0.22 ? 0 : u < 0.65 ? 1 : u < 0.82 ? 2 : 3;
-    return {
-      step, u, phase, phaseName: PHASES[phase],
-      mass, base, activeRoute, flight, airborne,
-      draw: ramp(u, 0, 0.22), opacity: 1 - ramp(u, 0.80, 1),
-      dip: -0.05 * Math.sin(2 * Math.PI * spring) * (1 - spring) ** 2 * 2,
-      notePos: [NODES[step + 1].x, 0.85 + 1.65 * end[step + 1], NODES[step + 1].z],
-      note: `${NODES[step + 1].id} = ${end[step + 1].toFixed(2)}`,
-      noteAlpha: ramp(u, 0.72, 0.82),
-      deckMass: mass.reduce((a, b) => a + b, 0),
-    };
-  }
-
   const board = {
+    get cameraMoving() { return stage.cameraMoving; },
     view: name => stage.view(name),
     theme: dark => stage.theme(dark),
     draw(frame, now, changed) {
@@ -587,7 +594,7 @@ export function createStage(host) {
       if (!changed && !moved) return;
       tiles.forEach((t, i) => {
         const m = frame.mass[i], b = frame.base[i];
-        t.group.position.y = i === frame.activeRoute + 1 ? frame.dip : 0;
+        t.group.position.y = i > 0 && frame.loads[i - 1] > 0 ? frame.dip : 0;
         t.pillar.visible = m > 0.002;
         t.pillar.scale.set(0.76, Math.max(0.001, 1.65 * m), 0.76);
         t.pillar.position.set(0.10, 0.26 + t.pillar.scale.y / 2, -0.18);
@@ -596,12 +603,12 @@ export function createStage(host) {
         t.ghost.position.set(0.16, 0.26 + t.ghost.scale.y / 2, -0.26);
       });
       routes.forEach((r, idx) => {
-        const active = idx === frame.activeRoute;
+        const active = frame.loads[idx] > 0;
         const rings = active ? Math.floor(segments * frame.draw) : 0;
         r.tube.geometry.setDrawRange(0, rings * 8 * 6);
         r.tube.material.opacity = active ? frame.opacity : 0;
         r.tube.visible = rings > 0 && frame.opacity > 0.001;
-        const size = active ? Math.cbrt(Math.max(0, frame.airborne)) : 0;
+        const size = active ? Math.cbrt(frame.transit * frame.loads[idx]) : 0;
         r.puck.visible = r.shadow.visible = size > 0.02;
         if (r.puck.visible) {
           r.curve.getPoint(frame.flight, r.puck.position);
@@ -618,11 +625,10 @@ export function createStage(host) {
   };
 
   return {
-    duration: STEPS, board,
-    get snapshot() { return solve(params); },
+    duration: DURATION, board,
+    get snapshot() { return distribution(params); },
     setParams(patch) { params = { ...params, ...patch }; },
-    select(i) { selected = i; },
-    evaluate,
+    evaluate: (t, action, ghost) => evaluateStep(t, params, ghost),
     dispose() { stage.dispose(); },
   };
 }
@@ -633,8 +639,8 @@ BOOK_CONTENT = r"""import { createStage } from './stage.js';
 export const book = {
   title: TITLE_JSON,
   breadcrumb: '第 1 章 · 立体精读',
-  source: 'Dimensify CoralBook 4D · 可交互立体教材',
-  intro: '左侧保留完整推导与数值对照，右侧常驻真 3D+T 珊瑚斜线舞台，按四拍时间过程展开因果变化。',
+  source: '初始条件　A = 1，B = 0，C = 0',
+  intro: '一份质量从 A 出发，每一步都有一部分向右转移。两步后，为什么中间节点 B 可能比终点 C 积累得更多？',
   createStage,
   legend: [
     { key: 'pillar', label: '节点状态' },
@@ -645,7 +651,7 @@ export const book = {
     {
       id: 'setup', number: '1.1', title: '结构与变量定义', figure: '三节点传递结构',
       guide: '拖动旋转 · 滚轮缩放', time: 0,
-      html: String.raw`<p>用向量 \(d_k=(d_k(A), d_k(B), d_k(C))\) 表示第 \(k\) 拍三个节点承载的份额。左侧保留完整定义，右侧舞台同步呈现空间关系。</p>
+      html: String.raw`<p>用向量 \(d_k=(d_k(A), d_k(B), d_k(C))\) 表示第 \(k\) 拍三个节点承载的份额。A 和 B 每步把现有份额的比例 r 传给右邻，其余留在原地。C 收下所有到达的份额。</p>
       <aside class="cb-definition"><strong>定义 1.1　单步转移比例</strong>
       \[d_{k+1}(B)=r\,d_k(A)+(1-r)\,d_k(B),\qquad r\in[0.1,1].\]
       <p>拖动行内滑块 <label class="cb-slider">传递率 r <input data-param="rate" type="range" min="0.1" max="1" step="0.05" value="0.7"><output>0.70</output></label> 并开启右侧 4D 鬼影对比，即可在同一时刻观察与基线 \(r=0.70\) 的分叉。</p></aside>`,
@@ -653,8 +659,8 @@ export const book = {
     {
       id: 'flow', number: '1.2', title: '四拍时间过程与数值核验', figure: '四拍因果展开（画弧→跃迁→回弹→起柱）',
       guide: '点击表中任意时刻播放四拍过程', time: 1.45,
-      html: String.raw`<p>每次转移拆成四拍：先渐进画出 3D 珊瑚弧线，再让胶囊带着动态地面投影飞越，落地触发回弹后目标柱体才顺势升高。</p>
-      <div class="cb-table"><table data-table="distribution"><caption>表 1.1　各步分布</caption>
+      html: String.raw`<p>两步后，恰好移动一次有两种次序：先走后留，或先留后走。因此 \(d_2(B)=2r(1-r)\)，而两次都移动才会到达 C，故 \(d_2(C)=r^2\)。当 \(r=2/3\) 时两者相等。拖回飞行中段，柱中与在途的份额之和始终为 1。</p>
+      <div class="cb-table" role="region" aria-labelledby="distribution-caption" tabindex="0"><table data-table="distribution"><caption id="distribution-caption">表 1.1　各步分布</caption>
       <thead><tr><th>步数</th><th>A</th><th>B</th><th>C</th></tr></thead>
       <tbody>
         <tr><th><button data-step="0">k = 0</button></th><td></td><td></td><td></td></tr>
@@ -699,6 +705,25 @@ export const book = {
 """
 
 
+def book_content(title, katex):
+    content = BOOK_CONTENT
+    if not katex:
+        # Keep the same derivation legible in an explicitly font-light export.
+        expressions = {
+            r"\(d_k=(d_k(A), d_k(B), d_k(C))\)": "dₖ = (dₖ(A), dₖ(B), dₖ(C))",
+            r"\(k\)": "k",
+            r"\[d_{k+1}(B)=r\,d_k(A)+(1-r)\,d_k(B),\qquad r\in[0.1,1].\]":
+                "<p>dₖ₊₁(B) = r dₖ(A) + (1 − r) dₖ(B)，r ∈ [0.1, 1]。</p>",
+            r"\(r=0.70\)": "r = 0.70",
+            r"\(d_2(B)=2r(1-r)\)": "d₂(B) = 2r(1 − r)",
+            r"\(d_2(C)=r^2\)": "d₂(C) = r²",
+            r"\(r=2/3\)": "r = 2/3",
+        }
+        for expression, plain in expressions.items():
+            content = content.replace(expression, plain)
+    return content.replace("TITLE_JSON", json.dumps(title, ensure_ascii=False))
+
+
 def make_book_html(title, kit, vendor, *, katex=True):
     title_html = escape(title)
     imports_map = {"three": f"{vendor}/three/three.module.js"}
@@ -719,7 +744,7 @@ def make_book_html(title, kit, vendor, *, katex=True):
   <script type="importmap">{imports}</script>
 </head>
 <body>
-  <main id="book"></main>
+  <main id="book"{'' if katex else ' data-math="plain"'}></main>
   <script type="module">
     import {{ mountCoralBook }} from '{kit}/coral-book-4d.js';
     import {{ book }} from './book.js';
@@ -733,21 +758,25 @@ def make_book_html(title, kit, vendor, *, katex=True):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target_dir", type=Path)
-    parser.add_argument("--title", default="Dimensify bench")
-    parser.add_argument("--profile", metavar="{book,lesson,workbench}", default="book",
-                        help="Interactive 3D+T textbook (default), guided lesson, or workbench")
+    parser.add_argument("--title", default="三节点之间的概率流")
+    parser.add_argument("--profile", default="book",
+                        help=argparse.SUPPRESS)
     parser.add_argument("--layout", choices=("auto", "coral-book", "primer-lesson", "fullbleed-hud", "split-bench", "ab-compare"),
                         default="auto", help=argparse.SUPPRESS)
     appearance = parser.add_mutually_exclusive_group()
-    appearance.add_argument("--look", metavar="{tactile,studio}", help="Paper and ink (default) or dark studio")
-    appearance.add_argument("--skin", choices=LOOK_ALIASES, help=argparse.SUPPRESS)
+    appearance.add_argument("--look", help=argparse.SUPPRESS)
+    appearance.add_argument("--skin", help=argparse.SUPPRESS)
     vendor_group = parser.add_mutually_exclusive_group()
-    vendor_group.add_argument("--with-vendor", action="store_true", help="Copy a self-contained kit and vendor tree (omits legacy three.module.js)")
+    vendor_group.add_argument("--with-vendor", action="store_true", help="Copy the offline kit, fonts and Three.js runtime")
     vendor_group.add_argument("--vendor-base", help="Three.js vendor URL relative to the bench (defaults to the repository's shared vendor)")
-    parser.add_argument("--no-katex", action="store_true", help="Omit the KaTeX stylesheet link and skip bundling its assets")
+    parser.add_argument("--no-katex", action="store_true", help="Use plain-text equations and omit offline KaTeX assets")
     parser.add_argument("--serve", action="store_true", help="Start a local HTTP preview server after scaffolding")
     parser.add_argument("--port", type=int, default=8092, help="Port for --serve (default: 8092)")
+    parser.add_argument("--legacy", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if not args.legacy and (args.profile != "book" or args.look is not None or args.skin is not None
+                            or args.layout not in {"auto", "coral-book"}):
+        parser.error("The current style is locked to CoralBook 4D (Coral-Hatched Architectural Print).")
     profile = PROFILE_ALIASES.get(args.profile, args.profile)
     if profile not in PROFILES:
         parser.error("--profile must be book, lesson, or workbench")
@@ -782,7 +811,7 @@ def main():
     if layout == "coral-book":
         files = {
             "index.html": make_book_html(args.title, kit, vendor, katex=not args.no_katex),
-            "book.js": BOOK_CONTENT.replace("TITLE_JSON", json.dumps(args.title, ensure_ascii=False)),
+            "book.js": book_content(args.title, not args.no_katex),
             "stage.js": BOOK_STAGE.replace("KIT_PATH", kit),
         }
     elif layout == "primer-lesson":
@@ -801,7 +830,11 @@ def main():
             "model.js": MODEL.replace("DEFAULT_ROTOR_SPEED", str(DEFAULT_ROTOR_SPEED)),
             "styles.css": STYLES,
         }
-    reserved = [*files, "kit", "vendor", "primitives"] if args.with_vendor else files
+    reserved = list(files)
+    if args.with_vendor:
+        reserved.extend(["kit", "vendor"])
+        if layout != "coral-book":
+            reserved.append("primitives")
     for name in reserved:
         if (target / name).exists() or (target / name).is_symlink():
             parser.error(f"Refusing to overwrite {target / name}")
@@ -826,14 +859,17 @@ def main():
                     setup_cmd.append("--no-katex")
                 subprocess.run(setup_cmd, check=True)
                 for source in (repo_root / "kit").iterdir():
+                    if layout == "coral-book" and source.name not in {"coral-book-4d.js", "coral-book-4d.css"}:
+                        continue
                     if source.suffix in {".js", ".css", ".ts"}:
                         shutil.copy2(source, staged / "kit" / source.name)
                 kit_vendor = repo_root / "kit" / "vendor"
                 if layout == "coral-book" and kit_vendor.is_dir():
                     shutil.copytree(kit_vendor, staged / "kit" / "vendor", dirs_exist_ok=True)
-                (staged / "primitives").mkdir()
-                for source in (repo_root / "primitives").glob("*.js"):
-                    shutil.copy2(source, staged / "primitives" / source.name)
+                if layout != "coral-book":
+                    (staged / "primitives").mkdir()
+                    for source in (repo_root / "primitives").glob("*.js"):
+                        shutil.copy2(source, staged / "primitives" / source.name)
             for name, content in files.items():
                 (staged / name).write_text(content, encoding="utf-8", newline="\n")
             for name in (*[name for name in reserved if name != "index.html"], "index.html"):

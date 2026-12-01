@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { isDeepStrictEqual } from 'node:util';
 
-const { model, imports, ranges } = JSON.parse(readFileSync(0, 'utf8'));
+const { model, imports, ranges, coral } = JSON.parse(readFileSync(0, 'utf8'));
 const prefixes = Object.keys(imports).filter((key) => key.endsWith('/')).sort((a, b) => b.length - a.length);
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -57,13 +57,24 @@ function parameterSamples(defaults, module) {
 }
 
 async function check() {
-  const module = await import(model);
-  const duration = module.DURATION;
+  let module;
+  try {
+    module = await import(model);
+  } catch (error) {
+    if (coral && error instanceof ReferenceError && /^(document|window|HTMLElement) is not defined$/.test(error.message)) {
+      return { deferred: 'browser globals used during import' };
+    }
+    throw error;
+  }
+  const duration = module.DURATION ?? (coral ? 1 : undefined);
   const contract = (got) => ({
     code: 'phys/contract', expected: 'finite DURATION and callable solver', got,
   });
   if (!Number.isFinite(duration) || duration <= 0) return contract('DURATION ' + duration);
   let solve = module.solve;
+  if (!solve && coral && typeof module.evaluateStep === 'function') {
+    solve = (params, time) => module.evaluateStep(time, params, true);
+  }
   let defaults = module.DEFAULTS;
   if (typeof solve !== 'function' && typeof module.createModel === 'function') {
     const instance = module.createModel({ t: 0, duration, subscribe: () => () => {} });

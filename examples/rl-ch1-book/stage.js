@@ -1,4 +1,4 @@
-import { ACCESSIBLE_TABLE, ACTIONS, STATES, STEPS, createModel } from '../rl-ch1-p1/model.js';
+import { ACCESSIBLE_TABLE, ACTIONS, STATES, STEPS, DEFAULTS, PRESETS, solve as distribution, createModel } from '../rl-ch1-p1/model.js';
 import { createCoralBoard } from '../../kit/coral-book-4d.js';
 
 const clamp = x => Math.max(0, Math.min(1, x));
@@ -69,6 +69,11 @@ export function evaluateStep(snapshot, baseline, time, action, selected, ghost) 
   return { tiles, routes, end, note, noteAlpha: ramp(u, .72, .81) * (action || step === STEPS - 1 ? 1 : 1 - ramp(u, .96, 1)),
     step, u, phase, phaseName: phase === 1 && rebound ? '撞击与反弹' : phases[phase],
     airborne: sum(edges.map(e => e.mass)) * airborne, deckMass: sum(tiles.map(t => t.mass)) };
+}
+
+export { STEPS as DURATION, DEFAULTS, PRESETS };
+export function solve(params, time) {
+  return evaluateStep(distribution(params, 0), distribution(DEFAULTS, 0), time, null, -1, true);
 }
 
 export function createStage(host) {

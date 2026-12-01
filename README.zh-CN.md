@@ -1,29 +1,19 @@
-# Dimensify
+# Dimensify · CoralBook 4D
 
 [English](README.md)
 
-把 Archify 的思路带到 4D（3D 加时间）。给 Agent 一个机制或一个「如果……会怎样」的问题，就能动手改条件、拖回时间轴，比较两种结果。
+左侧阅读完整推导、离线 KaTeX 与数表，右侧在同一台正交 3D 舞台上重放过程。拖回时间轴，改变参数，开启 Ghost 即可对照同一时刻的基线。所有章节统一使用珊瑚排线建筑版画风格，支持明暗主题。
 
-**[试玩开放式差速器](https://simulify.xn--ltr42g543b.cn/examples/open-differential/)** · [安装](INSTALL.md#中文)
+## 试玩三节点概率转移
 
-[![试玩开放式差速器](examples/thumbs/open-differential.png)](https://simulify.xn--ltr42g543b.cn/examples/open-differential/)
-
-> 用 Dimensify 解释为什么开放式差速器遇到一侧车轮打滑就推不动车。让我剖开看齿轮，把右轮从干地切到冰面，对比推进力。
-
-## 做一个实验
-
-以下流程适用于当前检出版本。在仓库根目录运行脚手架。
-
-```bash
-python scripts/new_bench.py my-bench --with-vendor --no-katex --serve
+```sh
+python scripts/new_bench.py my-book --with-vendor --serve
 ```
 
-默认的 `lesson` 模式带读者逐步做实验。要直接调参、查看测量值，用 `--profile workbench`。默认的 `tactile` 是纸墨外观，深色展台用 `--look studio`。
+打开 http://127.0.0.1:8092 。在 `book.js` 编辑正文和表格，在 `stage.js` 编辑模型与动作。另开终端执行四关验收，截图保存在 `my-book/.finalize/`。
 
-在 `model.js` 定义 `solve(params, t)` 和用于验证模型的工况，在 8092 端口预览。做完后另开终端运行检查，再查看生成的截图。
-
-```bash
-python scripts/finalize.py my-bench
+```sh
+uv run scripts/finalize.py my-book
 ```
 
-[技能说明](SKILL.md) · [制作与设计参考](references/design-system.md)
+[网格世界示例](examples/rl-ch1-book/book.js) · [安装](INSTALL.md) · [技能说明](SKILL.md) · [设计系统](references/design-system.md)

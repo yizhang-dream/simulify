@@ -16,6 +16,7 @@ GATES = ("lint", "phys", "render", "shot")
 VERSION = "3.1.0"
 FIXES = {
     "lint/forbidden-api": "换用 kit/geo-sculpt.js 的倒角构造器，或由 stage 管理环境",
+    "lint/coral-style": "使用 CoralBook 的样式表、mountCoralBook 和印刷材质舞台",
     "lint/mud-metalness": "绝缘材质用 0，金属用至少 0.75",
     "lint/missing-export": "从 model.js 导出 solve(params, t) 或公开可求值的模型",
     "phys/runner": "用 Node 22.15+，确认 model.js 及依赖可在无浏览器环境导入",
@@ -59,6 +60,8 @@ class Entry(HTMLParser):
         self.imports = {}
         self.ranges = {}
         self.scripts = []
+        self.stylesheets = []
+        self.script_urls = []
         self.script_type = None
         self.feed(source)
 
@@ -66,6 +69,10 @@ class Entry(HTMLParser):
         attrs = dict(attrs)
         if tag == "script":
             self.script_type = attrs.get("type", "")
+            if self.script_type in ("", "module", "text/javascript", "application/javascript") and attrs.get("src"):
+                self.script_urls.append(attrs["src"])
+        if tag == "link" and "stylesheet" in attrs.get("rel", "").lower().split():
+            self.stylesheets.append(attrs.get("href", ""))
         if tag == "input" and attrs.get("type") == "range":
             name = attrs.get("name") or attrs.get("id")
             if name and "min" in attrs and "max" in attrs:
@@ -112,6 +119,89 @@ def source_code(source):
     return TEXT.sub(mask, source)
 
 
+MODULE_REF = re.compile(r"""\b(?:from\s*|import\s*(?:\(\s*)?)["']([^"']+)["']""")
+LEGACY_STYLE = re.compile(
+    r"""(?:primer-tokens|theme-studio|primer-lesson)\.css\b|(?:data-theme|dataset\.theme)\s*=\s*["']?"""
+    r"""(?:dark-studio|blueprint|bio-cutaway|obsidian-gallery|monochrome-print|paper-ink)\b""", re.I)
+CORAL_PBR = re.compile(r"\bMesh(?:Standard|Physical|Phong|Lambert)Material\b")
+PURE = re.compile(r"\bexport\s+(?:(?:async\s+)?function|const|let)\s+(?:solve|evaluateStep|createModel|observe)\b")
+
+
+def coral_sources(demo, entry, config):
+    """Follow chapter modules; the vendored renderer is a dependency, not author code."""
+    styles = [urlsplit(url).path.rsplit("/", 1)[-1] for url in config.stylesheets]
+    sources = {entry: "\n".join(fragment for fragment, _ in config.scripts)}
+    pending = [entry]
+    runtime = False
+    mounted = False
+    while pending:
+        path = pending.pop()
+        urls = MODULE_REF.findall(sources[path])
+        if path == entry:
+            urls += config.script_urls
+        for url in urls:
+            target = urlsplit(config.imports.get(url, url)).path
+            if target.rsplit("/", 1)[-1] == "coral-book-4d.js":
+                runtime = True
+                # The stage can import materials successfully even if the entry
+                # imports mountCoralBook from a missing or unrelated module.
+                bindings = re.finditer(r"""\bimport\s*(\{[^}]*\}|\*\s+as\s+\w+)\s*from\s*["']"""
+                                       + re.escape(url) + r"""["']""", sources[path])
+                code = source_code(sources[path])
+                for binding in bindings:
+                    names = binding[1]
+                    if names.startswith("*"):
+                        call = re.escape(names.split()[-1]) + r"\s*\.\s*mountCoralBook"
+                    else:
+                        name = re.search(r"\bmountCoralBook\b(?:\s+as\s+(\w+))?", names)
+                        if not name:
+                            continue
+                        call = re.escape(name[1] or "mountCoralBook")
+                    mounted |= bool(re.search(r"\b" + call + r"\s*\(", code))
+                continue
+            if not target.startswith(".") and url not in config.script_urls and url not in config.imports:
+                continue
+            parent = entry.parent if url in config.imports else path.parent
+            if urlsplit(url).netloc or not target:
+                continue
+            local = (parent / unquote(target)).resolve()
+            if (local in sources or not local.is_relative_to(demo) or not local.is_file()
+                    or not IGNORED.isdisjoint(local.relative_to(demo).parts)):
+                continue
+            if local.suffix not in {".js", ".mjs", ".cjs"}:
+                continue
+            sources[local] = local.read_text(encoding="utf-8-sig")
+            pending.append(local)
+    if runtime or "coral-book-4d.css" in styles or any("mountCoralBook" in v for v in sources.values()):
+        return sources, styles, runtime, mounted
+    return None
+
+
+def lint_coral(demo, entry, coral):
+    sources, styles, runtime, mounted = coral
+    issues = []
+    code = "\n".join(source_code(source) for source in sources.values())
+    for ok, expected in [
+        ("coral-book-4d.css" in styles, "coral-book-4d.css stylesheet"),
+        (runtime, "coral-book-4d.js import"),
+        (mounted, "mountCoralBook(...) from coral-book-4d.js"),
+        (re.search(r"\bcreateCoral(?:Stage|Board)\s*\(", code), "createCoralStage(...) or createCoralBoard(...)"),
+    ]:
+        if not ok:
+            issues.append(issue("lint/coral-style", entry.name, expected, "missing " + expected))
+    # Inspect authored styles too, including CSS @imports and dynamically assigned themes.
+    paths = set(sources) | {p for p in demo.rglob("*.css") if IGNORED.isdisjoint(p.relative_to(demo).parts)}
+    for path in sorted(paths):
+        raw = path.read_text(encoding="utf-8-sig")
+        matches = list(LEGACY_STYLE.finditer(re.sub(r"/\*.*?\*/|<!--.*?-->", "", raw, flags=re.S)))
+        chapter_code = source_code(sources.get(path, ""))
+        for rule in (CORAL_PBR, *RULES[1:]):
+            matches.extend(rule.finditer(chapter_code))
+        for match in matches:
+            issues.append(issue("lint/coral-style", path.relative_to(demo), "Coral-Hatched Architectural Print", match[0]))
+    return issues
+
+
 def lint(demo, model):
     issues = []
     files = sorted(path for path in demo.rglob("*")
@@ -149,7 +239,7 @@ def last_line(text):
     return next((line.strip() for line in reversed(text.splitlines()) if line.strip()), "no output")
 
 
-def phys(demo, entry, model, config):
+def phys(demo, entry, model, config, *, coral=False, deferred=None):
     imports = {}
     for name, target in config.imports.items():
         parts = urlsplit(target)
@@ -160,9 +250,12 @@ def phys(demo, entry, model, config):
     where = model.relative_to(demo).as_posix()
     try:
         result = process(["node", str(ROOT / "scripts" / "finalize-physics.mjs")],
-                         payload=json.dumps({"model": model.as_uri(), "imports": imports, "ranges": config.ranges}))
+                         payload=json.dumps({"model": model.as_uri(), "imports": imports, "ranges": config.ranges, "coral": coral}))
         if result.returncode == 0:
             report = json.loads(last_line(result.stdout))
+            if coral and report and "deferred" in report:
+                deferred.append(where)
+                return []
             if report:
                 return [issue(report["code"], where, report["expected"], report["got"])]
             return []
@@ -190,6 +283,12 @@ def render_issues(checks, entry):
     by_code = {}
     for check in checks:
         if check["passed"]:
+            continue
+        if check.get("effectiveProfile") == "coral-book-4d":
+            errors = check["pageErrors"] + check["consoleErrors"] + check["failedRequests"] + check["gpuErrors"]
+            detail = ", ".join(check["failures"] + errors)
+            code = "render/runtime-error" if errors else "render/check-failed"
+            by_code.setdefault(code, ([], detail))[0].append(check["viewport"])
             continue
         metrics, oracle = check["metrics"], check["oracle"]
         visual = oracle["visualIntegrity"]
@@ -244,14 +343,16 @@ def render(demo, entry, output):
 
 def shot(demo, receipt):
     screenshots = [check.get("screenshot") for check in receipt["checks"]]
-    paths = screenshots + [receipt.get("contactSheet")]
+    frames = [p for check in receipt["checks"] for p in check.get("frames", {}).values()]
+    paths = [*screenshots, *frames, receipt.get("contactSheet")]
     issues = []
-    for index, path in enumerate(paths):
-        label = receipt["checks"][index]["viewport"] if index < len(screenshots) else "contact sheet"
+    if receipt.get("effectiveProfile") == "coral-book-4d":
+        for label in {"prepare", "flight", "landing", "settle", "ghost", "dark"} - receipt["checks"][0]["frames"].keys():
+            issues.append(issue("shot/missing", label, "CoralBook review frame", "missing frame"))
+    for path in paths:
         if not path or not Path(path).is_file() or Path(path).stat().st_size == 0:
-            issues.append(issue("shot/missing", path or label, "nonempty PNG", "missing or empty"))
-    artifacts = [Path(path).relative_to(demo).as_posix() for path in [*screenshots[::2], paths[-1]] if path]
-    return issues, artifacts[:3]
+            issues.append(issue("shot/missing", path or "screenshot", "nonempty PNG", "missing or empty"))
+    return issues, [Path(path).relative_to(demo).as_posix() for path in paths if path]
 
 
 def save_state(directory, codes):
@@ -289,7 +390,8 @@ def display(report, artifacts, repeat):
             if len(issues) > 4:
                 print(f"    另有 {len(issues) - 4} 个问题，用 --json 查看。")
         else:
-            print(f"  {name:<8} PASS")
+            note = gate.get("note")
+            print(f"  {name:<8} PASS" + (f" ({note})" if note else ""))
             if name == "shot":
                 for path in artifacts:
                     print(f"    {path}")
@@ -314,6 +416,7 @@ def main():
     if not model.is_file() and (demo / "model.js").is_file():
         model = demo / "model.js"
     config = Entry(entry.read_text(encoding="utf-8-sig"))
+    coral = coral_sources(demo, entry, config)
     storage = demo / ".finalize"
     storage.mkdir(exist_ok=True)
     artifacts = []
@@ -326,9 +429,17 @@ def main():
             continue
         start = time.monotonic()
         if name == "lint":
-            issues = lint(demo, model)
+            issues = lint_coral(demo, entry, coral) if coral else lint(demo, model)
         elif name == "phys":
-            issues = phys(demo, entry, model, config)
+            if coral:
+                # Browser-only stage factories are exercised by render. Pure exports run here.
+                modules = [p for p, src in coral[0].items() if p != entry and PURE.search(source_code(src))]
+                if model.is_file() and model not in modules:
+                    modules.append(model)
+                deferred = []
+                issues = [i for p in modules for i in phys(demo, entry, p, config, coral=True, deferred=deferred)]
+            else:
+                issues = phys(demo, entry, model, config)
         elif name == "render":
             output = Path(tempfile.mkdtemp(prefix="run-", dir=storage))
             issues, receipt = render(demo, entry, output)
@@ -337,6 +448,11 @@ def main():
         codes = sorted({item["code"] for item in issues})
         gates.append({"name": name, "status": "fail" if issues else "pass",
                       "ms": round(1000 * (time.monotonic() - start)), "issues": issues})
+        if name == "phys" and coral:
+            gates[-1]["models"] = [p.relative_to(demo).as_posix() for p in modules if p.relative_to(demo).as_posix() not in deferred]
+            gates[-1]["browserModules"] = deferred
+            if not gates[-1]["models"]:
+                gates[-1]["note"] = "DOM stage factory; frame checks run in render"
         if name == "shot" and artifacts:
             gates[-1]["artifacts"] = artifacts
     repeat = save_state(storage, codes)
