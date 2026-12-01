@@ -1,11 +1,7 @@
-import { ACCESSIBLE_TABLE, ACTIONS, STATES, STEPS, DEFAULTS, PRESETS, solve as distribution, createModel } from '../rl-ch1-p1/model.js';
-import { createCoralBoard } from '../../kit/coral-book-4d.js';
+import { ACCESSIBLE_TABLE, ACTIONS, STATES, STEPS, DEFAULTS, PRESETS, solve as distribution } from './model.js';
+import { createCoralBoard, ramp } from '../../kit/coral-book-4d.js';
 
 const clamp = x => Math.max(0, Math.min(1, x));
-const ramp = (x, a, b) => {
-  const f = clamp((x - a) / (b - a));
-  return f * f * (3 - 2 * f);
-};
 const sum = row => row.reduce((a, b) => a + b, 0);
 export const phases = ['展开动作弧线', '实体跃迁', '落点反馈', '概率柱生长'];
 
@@ -76,23 +72,23 @@ export function solve(params, time) {
   return evaluateStep(distribution(params, 0), distribution(DEFAULTS, 0), time, null, -1, true);
 }
 
-export function createStage(host) {
-  const model = createModel();
-  const baseline = model.getSnapshot();
-  const board = createCoralBoard(host, STATES, ACTIONS);
+export function createStage(host, handlers) {
+  let params = { ...DEFAULTS }, snapshot = distribution(params);
+  const baseline = snapshot;
+  const board = createCoralBoard(host, STATES, ACTIONS, handlers);
   let selected = -1;
   return {
     duration: STEPS, phases, board,
-    get snapshot() { return model.getSnapshot(); },
+    get snapshot() { return snapshot; },
     allows(from, action) {
-      const row = model.getSnapshot().locked[from];
+      const row = snapshot.locked[from];
       return row?.[action] === false;
     },
-    setParams: patch => model.setParams(patch),
+    setParams(patch) { params = { ...params, ...patch }; snapshot = distribution(params); },
     select: index => { selected = index; },
     evaluate(time, action, ghost) {
-      return evaluateStep(model.getSnapshot(), baseline, time, action, selected, ghost);
+      return evaluateStep(snapshot, baseline, time, action, selected, ghost);
     },
-    dispose() { board.dispose(); model.dispose(); },
+    dispose() { board.dispose(); },
   };
 }

@@ -9,8 +9,8 @@
 | 纸页 / 图版 / 控件底色 | #FAF7F0 / #F3EFE6 / #FFFCF5 | #211F1C / #242320 / #2C2925 |
 | 正文 / 次级文字 / 分隔线 | #25221E / #6C655C / #CFC8BC | #F6EDDF / #C2B6A7 / #524C44 |
 | 强调文字 / 选区 | #A83D30 / #F3DFD3 | #FFA28D / #48302A |
-| 实体顶面 / 暗面 / 排线 | #FAF6EE / #1C1B19 / #E05A47 | 同一印色 |
-| 实体轮廓 | #1C1B19 | #B9AA98 |
+| 实体顶面 / 侧面 / 暗面 / 排线 | #FAF6EE / #FAF6EE / #1C1B19 / #E05A47 | #3A3631 / #302C28 / #161412 / #E66E59 |
+| 实体轮廓 | #1C1B19 | #C8B9A6 |
 
 用 `stage.material()` 创建共享的 `printFill` 材质。着色器以世界法线识别顶面，以观察方向区分暗面和受光面，并按屏幕坐标绘制 45° 珊瑚排线。线距按设备像素比校正。以 `stage.solid(parent, geometry, material)` 装配实体，由 `EdgesGeometry` 提取墨线，允许箱体、圆柱及自定义几何。危险区域或在途质量可用调色板内的语义强调色。基线用半透明填充和轮廓。禁止换肤、旧版 token、暗棚环境贴图和裸 PBR 或照明材质。
 
@@ -32,3 +32,9 @@
 每步默认占一个时间单位。其他时长由舞台返回正数 `stepDuration`，表格回放与四拍验收读取同一设置。Ghost 在相同时刻、同一坐标系内叠加基线。每一帧由时间和参数决定。拖回同一时刻应还原同一幅图。可在舞台模块导出纯函数 `evaluateStep(time, params)` 和 `DURATION`，供无头校验与实际绘制共用。
 
 运行 `uv run scripts/finalize.py <章节目录>`。收据与多帧截图在该目录的 `.finalize/run-*` 中。用 `window.__dimensifyTest` 的 `seek(t)`、`setGhost(bool)`、`setTheme("dark" | "light")`、`view("俯视")` 与 `getState()` 复查交互，初始化与公式排版完成后 `window.__ready` 为真。
+
+## 舞台与正文联动
+
+用 `bar` 绘制当前量与同刻基线，用 `arc` 绘制路线，用 `carrier` 放置载体和随高度变化的接触影。状态格和柱传给 `pick`。读者悬停时，正文高亮对应芯片；点击或轻触可固定读数。鼠标拖转保留原选择。将读数与落地标注一并传给 `projectNotes`，数组顺序决定标注优先级。
+
+明暗配色可通过 `material({preset, light, dark})` 逐项覆盖。在 `createTextPlate` 中提供 `color` 和 `darkColor` 可按底色调整字色。完整参数见[类型声明](../kit/index.d.ts)。

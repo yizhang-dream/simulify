@@ -80,7 +80,9 @@ body:has(.cb) { margin: 0; }
 .cb td button:disabled { color: var(--muted); cursor: default; }
 .cb tr[aria-current=step] > *, .cb tr[aria-current=step] th { background: var(--blush); }
 .cb [data-table=distribution] tbody tr { cursor: pointer; }
-.cb [data-table=distribution] tbody tr:hover td { background: var(--surface); }
+.cb [data-step]:hover { background: transparent; text-decoration: underline; }
+.cb .cb-chip[data-state][aria-pressed=true] { border-color: var(--accent); }
+.cb [data-state-mass] { color: var(--accent); font: 12px var(--mono); }
 .cb .nonzero { color: var(--accent); font-weight: 700; }
 .cb-stage {
   margin: 12px 16px 16px 0; min-width: 0; align-self: start; height: calc(100dvh - 80px);
@@ -114,7 +116,17 @@ body:has(.cb) { margin: 0; }
 .cb-trackhead,.cb-buttons,.cb-ticks { display:flex; align-items:center; justify-content:space-between; gap:7px; }
 .cb-trackhead { font-size:13px; }
 .cb-time { font: 12px var(--mono),var(--sans); color: var(--accent); }
-.cb-timebar { display:block; width:100%; margin:12px 0 0; height:14px; cursor:pointer; }
+.cb-timebar { --fill: 0%; --thumb: 16px; appearance: none; display: block; width: 100%; height: 24px;
+  background: transparent; border: 0; padding: 0; margin: 5px 0 0; cursor: pointer; }
+.cb-timebar::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(to right, var(--stripe) var(--fill), var(--muted) var(--fill)); }
+.cb-timebar::-moz-range-track { height: 4px; background: var(--muted); }
+.cb-timebar::-moz-range-progress { height: 4px; background: var(--stripe); }
+.cb-timebar::-webkit-slider-thumb { appearance: none; width: var(--thumb); height: var(--thumb); margin-top: -6px;
+  border: 2px solid var(--ink); border-radius: 50%; background: var(--stripe); box-shadow: inset 0 0 0 2px var(--paper); }
+.cb-timebar::-moz-range-thumb { box-sizing: border-box; width: var(--thumb); height: var(--thumb);
+  border: 2px solid var(--ink); border-radius: 50%; background: var(--stripe); box-shadow: inset 0 0 0 2px var(--paper); }
+.cb-ticks { position: relative; margin-inline: 8px; height: 17px; }
+.cb-ticks button { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .cb-ticks button { padding:0 3px; color:var(--muted); font:10px var(--mono); border-radius: 3px; }
 .cb-ticks button[aria-current=step] { color: var(--accent); font-weight: 700; }
 .cb-buttons { margin-top:12px; justify-content:flex-start; }

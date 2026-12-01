@@ -2,7 +2,7 @@
 name: dimensify
 description: >-
   Build an offline, interactive 3D+T textbook or mechanism experiment with rewindable time.
-  CoralBook 4D is the only authoring style. It pairs full-density scrollable prose, KaTeX equations, and
+  Use CoralBook 4D with semantic print materials, 3D picking and synchronized Ghost comparisons. It pairs full-density scrollable prose, KaTeX equations, and
   interactive tables on the left with a sticky orbitable Coral-Hatched 3D+T stage on the right.
   Route static diagrams to Archify and rendered videos to Onetake.
 ---

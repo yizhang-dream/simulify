@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-左侧阅读完整推导、离线 KaTeX 与数表，右侧在同一台正交 3D 舞台上重放过程。拖回时间轴，改变参数，开启 Ghost 即可对照同一时刻的基线。所有章节统一使用珊瑚排线建筑版画风格，支持明暗主题。
+左侧阅读完整推导、离线 KaTeX 与数表，右侧在同一台正交 3D 舞台上重放过程。拖回时间轴，改变参数，开启 Ghost 即可对照同一时刻的基线。点选格子或概率柱，正文会标出对应状态，舞台显示当前读数。深色图版使用暖灰顶面和浅石色轮廓。
 
 ## 试玩三节点概率转移
 
@@ -16,4 +16,6 @@ python scripts/new_bench.py my-book --with-vendor --serve
 uv run scripts/finalize.py my-book
 ```
 
-[网格世界示例](examples/rl-ch1-book/book.js) · [安装](INSTALL.md) · [技能说明](SKILL.md) · [设计系统](references/design-system.md)
+[网格世界示例](examples/rl-ch1-book/index.html) · [安装](INSTALL.md) · [技能说明](SKILL.md) · [设计系统](references/design-system.md)
+
+脚手架内置弧线、载体、数据柱、射线拾取和投影标注。网格世界的转移模型与章节放在同一目录。[舞台接口](kit/index.d.ts) · [章节画廊](index.html)

@@ -35,7 +35,7 @@ export const book = {
       html: String.raw`<p>将智能体在时刻 \(k\) 所处的位置记为随机变量 \(S_k\)，某次观测的具体格子记为 \(s_i\)。从左到右、从上到下给九个格子编号；即使两个位置可以选择相同的动作，它们仍是两个状态。</p>
       <aside class="cb-definition"><strong>定义 1.1　状态空间</strong><p>状态空间是环境所允许的状态取值的集合。本例的位置足以决定给定动作的下一步分布；只用位置作为状态，隐含了环境规则不随历史改变的假设。</p>
       \[\mathcal S=\{s_1,s_2,\ldots,s_9\},\qquad S_0=s_1.\]</aside>
-      <p class="cb-chips">${stateChips}</p>
+      <p class="cb-chips">${stateChips}</p><output data-state-mass hidden></output>
       <p>柱高表示格子中的概率质量。初始时全部质量在 \(s_1\)，旗标标记目标 \(s_9\)，深色格 \(s_6,s_7\) 是禁区。悬停或点选上方状态即可在图中定位。</p>
       <h3>禁区如何改变一次转移？</h3><p>切换禁区语义 ${modes}。在可进入模式中，从 \(s_5\) 向右会进入 \(s_6\)。进入禁区可以在奖励函数中受罚，负奖励本身并不删除这条转移。本实验只传播概率，不为惩罚指定数值。</p>
       <p>墙体模式把进入禁区的尝试重定向到出发格。为了让两张表逐行可比，仍保留九个状态，并把墙格自身的五种动作记为自环。从指定起点出发，墙格的概率始终为零。</p>
@@ -123,7 +123,9 @@ export const book = {
     };
     const rows = type => buttons('[data-table="' + type + '"] tbody tr');
     const transitions = rows('transition'), policies = rows('policy'), distributions = rows('distribution');
-    let previousStep = -1;
+    const stateButtons = buttons('[data-state]');
+    const stateMass = reader.querySelector('[data-state-mass]');
+    let inspectedState = -1, previousStep = -1;
     return {
       refresh(s) {
         for (const b of buttons('[data-mode]')) b.setAttribute('aria-pressed', b.dataset.mode === (s.wall ? 'wall' : 'accessible'));
@@ -151,8 +153,17 @@ export const book = {
         reader.querySelector('[data-conservation]').textContent = '守恒检验 · 七行分布的最大行和误差为 ' +
           (residual === 0 ? '0' : residual.toExponential(2)) + '（舍入前）。';
       },
+      state(index) {
+        inspectedState = index;
+        stateMass.hidden = index < 0;
+        stateButtons.forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.state) === index));
+      },
       time(t) {
-        const k = Math.floor(t);
+        if (inspectedState >= 0 && api.frame) {
+          const mass = api.frame.tiles[inspectedState].mass;
+          stateMass.value = states[inspectedState] + ' · 柱中概率 ' + Number(mass.toPrecision(15));
+        }
+        const k = t >= 5.999 ? 6 : Math.floor(t);
         if (k === previousStep) return;
         distributions[previousStep]?.removeAttribute('aria-current');
         distributions[k].setAttribute('aria-current', 'step'); previousStep = k;

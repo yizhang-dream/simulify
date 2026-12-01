@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { isDeepStrictEqual } from 'node:util';
 
-const { model, imports, ranges, coral } = JSON.parse(readFileSync(0, 'utf8'));
+const { model, imports, ranges } = JSON.parse(readFileSync(0, 'utf8'));
 const prefixes = Object.keys(imports).filter((key) => key.endsWith('/')).sort((a, b) => b.length - a.length);
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -29,10 +29,6 @@ function nonFinite(value, path = 'snapshot', seen = new Set()) {
 function parameterSamples(defaults, module) {
   const samples = [['defaults', defaults]];
   const bounds = { ...ranges, ...module.PARAM_RANGES, ...module.PARAM_BOUNDS };
-  if (module.START_BOUNDS) {
-    bounds.startX ??= module.START_BOUNDS.x;
-    bounds.startY ??= module.START_BOUNDS.y;
-  }
   const low = {}, high = {};
   for (const [key, bound] of Object.entries(bounds)) {
     if (!(key in defaults)) continue;
@@ -61,18 +57,18 @@ async function check() {
   try {
     module = await import(model);
   } catch (error) {
-    if (coral && error instanceof ReferenceError && /^(document|window|HTMLElement) is not defined$/.test(error.message)) {
+    if (error instanceof ReferenceError && /^(document|window|HTMLElement) is not defined$/.test(error.message)) {
       return { deferred: 'browser globals used during import' };
     }
     throw error;
   }
-  const duration = module.DURATION ?? (coral ? 1 : undefined);
+  const duration = module.DURATION ?? 1;
   const contract = (got) => ({
     code: 'phys/contract', expected: 'finite DURATION and callable solver', got,
   });
   if (!Number.isFinite(duration) || duration <= 0) return contract('DURATION ' + duration);
   let solve = module.solve;
-  if (!solve && coral && typeof module.evaluateStep === 'function') {
+  if (!solve && typeof module.evaluateStep === 'function') {
     solve = (params, time) => module.evaluateStep(time, params, true);
   }
   let defaults = module.DEFAULTS;
@@ -90,8 +86,8 @@ async function check() {
   if (typeof solve !== 'function') return contract('no callable solver');
   defaults ??= {};
   for (const [label, params] of parameterSamples(defaults, module)) {
-    for (const frac of [0, 0.125, 0.25, 0.5, 0.75, 0.875, 1]) {
-      const t = frac * duration;
+    for (const t of new Set([0, .16, .46, .73, .94].map(u => u * Math.min(1, duration))
+      .concat([duration / 2, duration]))) {
       const where = label + ', t=' + t;
       try {
         const pair = [];

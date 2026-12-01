@@ -3,18 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="refresh" content="0; url=../index.html">
-  <link rel="canonical" href="../index.html">
-  <title>Dimensify 3.1 · 交互实验台画廊</title>
-  <link rel="icon" href="../assets/logo.svg">
+  <meta name="color-scheme" content="light dark">
+  <base href="../">
+  <title>Dimensify · CoralBook 4D 立体精读</title>
+  <link rel="icon" href="assets/logo.svg">
+  <link rel="stylesheet" href="examples/gallery.css">
 </head>
 <body>
-  <main class="gallery">
-    <header class="gallery-head">
-      <p>Dimensify 3.1</p>
-      <h1>正在前往交互实验台画廊</h1>
-      <p><a href="../index.html">点击此处打开画廊首页 ↗</a></p>
-    </header>
+  <header><a class="brand" href="index.html"><img src="assets/logo.svg" alt="" width="28" height="28">Dimensify</a>
+    <span>CoralBook 4D</span><a href="INSTALL.md">安装指南</a></header>
+  <main>
+    <h1>立体精读</h1>
+    <article>
+      <div class="chapter"><p class="chapter-id">第 1 章　/　强化学习基础</p>
+        <h2>网格世界的概率流</h2>
+        <p>从一个格子出发，六步以后会在哪里？跟随每一份概率穿过网格，再改变侧风与策略，对照同一时刻的基线。</p>
+        <a class="open" href="examples/rl-ch1-book/">打开交互章节 <span aria-hidden="true">↗</span></a>
+      </div>
+      <a class="plate" href="examples/rl-ch1-book/" aria-label="打开网格世界的概率流">
+        <img src="examples/thumbs/rl-ch1-book.png" alt="起点的概率分成两支，沿珊瑚色弧线飞向相邻状态">
+      </a>
+    </article>
+    <footer><span>§ 1.1–1.4</span> 状态空间 · 动作与转移 · 策略 · 六步分布</footer>
   </main>
 </body>
 </html>

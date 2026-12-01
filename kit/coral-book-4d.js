@@ -11,19 +11,38 @@ export const CORAL_PALETTE = Object.freeze({
 });
 const vec = (x, y, z) => new THREE.Vector3(x, y, z);
 
+const paperLight = { cap: paper, side: paper, ink, hatch: coral };
+const paperDark = { cap: '#3A3631', side: '#302C28', ink: '#161412', hatch: '#E66E59' };
+const presets = {
+  paper: [{}, {}],
+  puck: [{ cap: '#ED836E' }, { cap: '#C87461', side: '#74483F' }],
+  hazard: [{ cap: '#693D36', side: '#5A3530' }, { cap: '#794C42', side: '#5E3D35' }],
+  accent: [{ cap: coral, side: '#B54A39' }, { cap: '#DE8069', side: '#9E5546' }],
+  muted: [{ cap: '#D6CEC0', side: '#BDB3A3' }, { cap: '#564F46', side: '#423D37' }],
+};
+
 export function createCoralMaterial(options = {}, dpr = { value: 1 }) {
-  const { cap = paper, side = paper, hatch = coral, alpha = 1 } = options;
-  const mat = printFill(cap, side, hatch, dpr);
-  mat.uniforms.alpha.value = alpha;
+  const opts = typeof options === 'string' ? { preset: options } : options;
+  const [light, dark] = presets[opts.preset ?? 'paper'];
+  const palettes = [
+    { ...paperLight, ...light, ...opts, ...opts.light },
+    { ...paperDark, ...dark, ...opts.dark },
+  ];
+  const mat = printFill(dpr);
+  mat.uniforms.alpha.value = opts.alpha ?? 1;
+  mat.userData.theme = darkMode => {
+    for (const key of Object.keys(paperLight)) mat.uniforms[key].value.set(palettes[Number(darkMode)][key]);
+  };
+  mat.userData.theme(false);
   return mat;
 }
 
 export function createTextPlate(text, options = {}) {
-  const { color = ink, sub = '', width = 1.02, height = .50, anisotropy = 4 } = options;
+  const { color = ink, darkColor = '#EFE6D8', sub = '', width = 1.02, height = .50, anisotropy = 4 } = options;
   const canvas = document.createElement('canvas');
   canvas.width = 256; canvas.height = 128;
   const g = canvas.getContext('2d');
-  g.fillStyle = color;
+  g.fillStyle = '#fff';
   if (sub) {
     g.font = 'bold italic 86px Georgia'; g.fillText(text, 28, 80);
     g.font = 'bold 56px Georgia'; g.fillText(sub, 78, 102);
@@ -39,6 +58,9 @@ export function createTextPlate(text, options = {}) {
     new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
   mesh.rotation.x = -Math.PI / 2;
   mesh.renderOrder = 5;
+  mesh.userData.theme = dark => mesh.material.color.set(dark ? darkColor : color);
+  mesh.userData.theme(false);
+  mesh.onBeforeRender = (_, scene) => mesh.userData.theme(Boolean(scene.userData.dark));
   return mesh;
 }
 
@@ -54,10 +76,8 @@ export function createCoralStage(host, options = {}) {
   const canvas = renderer.domElement;
   canvas.setAttribute('aria-label', ariaLabel);
   host.prepend(canvas);
-  const note = document.createElement('span');
-  note.className = 'cb-note';
-  note.style.opacity = '0';
-  host.append(note);
+  const notes = [];
+  const picks = new Set();
   const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-5, 5, 5, -5, .05, 100);
   const home = vec(...homeArr), homeOffset = vec(...offsetArr);
   camera.position.copy(home).add(homeOffset);
@@ -101,6 +121,12 @@ export function createCoralStage(host, options = {}) {
     return mesh;
   }
   function view(name) {
+    // Drain orbit inertia before interpolating, preserving the current visible pose.
+    const pose = camera.position.clone(), damping = orbit.enableDamping;
+    orbit.enableDamping = false;
+    orbit.update();
+    orbit.enableDamping = damping;
+    camera.position.copy(pose);
     const current = sphere.setFromVector3(camera.position.clone().sub(home)).clone();
     const dest = new THREE.Spherical().setFromVector3(homeOffset);
     if (name === '正视') { dest.phi = Math.PI / 2; dest.theta = 0; }
@@ -136,22 +162,158 @@ export function createCoralStage(host, options = {}) {
     moved = false;
     return shouldDraw;
   }
-  function projectNote(pos, text, alpha) {
-    if (!pos || !text || !(alpha > 0.001)) { note.style.opacity = '0'; return; }
-    const paneWidth = host.clientWidth, paneHeight = host.clientHeight;
-    if (pos.isVector3) anchor.copy(pos); else anchor.fromArray(pos);
-    anchor.project(camera);
-    note.textContent = text;
-    note.style.opacity = String(alpha);
-    note.style.transform = 'translate(-50%,calc(-100% + ' + (1 - alpha) * 7 + 'px)) scale(' + (.92 + .08 * alpha) + ')';
-    const x = clamp((anchor.x + 1) * paneWidth / 2, note.offsetWidth / 2 + 5, paneWidth - note.offsetWidth / 2 - 5);
-    note.style.left = x + 'px';
-    note.style.top = clamp((1 - anchor.y) * paneHeight / 2, note.offsetHeight + 5, paneHeight - 6) + 'px';
+  function projectNotes(items) {
+    const w = host.clientWidth, h = host.clientHeight, occupied = [];
+    let count = 0;
+    for (const { pos, text, alpha = 1 } of items) {
+      if (!pos || !text || alpha <= .001) continue;
+      if (pos.isVector3) anchor.copy(pos); else anchor.fromArray(pos);
+      anchor.project(camera);
+      if (Math.abs(anchor.z) > 1) continue;
+      let note = notes[count];
+      if (!note) {
+        note = document.createElement('span');
+        note.className = 'cb-note';
+        host.append(note);
+        notes.push(note);
+      }
+      count++;
+      note.textContent = text;
+      const width = note.offsetWidth, height = note.offsetHeight;
+      const x = clamp((anchor.x + 1) * w / 2, width / 2 + 5, w - width / 2 - 5);
+      const y = clamp((1 - anchor.y) * h / 2, height + 5, h - 6);
+      const nearby = occupied.filter(b => Math.abs(x - b.x) < (width + b.width) / 2 + 4);
+      const candidates = [y, ...nearby.flatMap(b => [b.top - 6, b.bottom + height + 6])];
+      const bottom = candidates.filter(v => v >= height + 5 && v <= h - 6 &&
+        nearby.every(b => v <= b.top - 6 || v - height >= b.bottom + 6))
+        .sort((a, b) => Math.abs(a - y) - Math.abs(b - y))[0];
+      note.style.opacity = String(bottom === undefined ? 0 : alpha);
+      if (bottom === undefined) continue;
+      note.style.left = x + 'px';
+      note.style.top = bottom + 'px';
+      occupied.push({ x, width, top: bottom - height, bottom });
+    }
+    for (const note of notes.slice(count)) note.style.opacity = '0';
+  }
+  function projectNote(pos, text, alpha) { projectNotes([{ pos, text, alpha }]); }
+  function material(opts) {
+    const mat = createCoralMaterial(opts, dpr);
+    materials.add(mat);
+    mat.userData.theme(Boolean(scene.userData.dark));
+    return mat;
+  }
+  function arc(curve, { parent = scene, segments = 80, radius = .035, color = coral } = {}) {
+    const paint = new THREE.MeshBasicMaterial({ color, transparent: true });
+    paint.userData.theme = dark => paint.color.set(dark && color === coral ? paperDark.hatch : color);
+    materials.add(paint);
+    paint.userData.theme(Boolean(scene.userData.dark));
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, segments, radius, 8, false), paint);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(radius * 2.4, radius * 6.5, 9), paint);
+    parent.add(tube, tip);
+    const axis = vec(0, 1, 0);
+    const positions = tube.geometry.attributes.position;
+    const original = positions.array.slice();
+    let prevStart = 0, prevEnd = 0;
+    function update(progress, opacity = 1, startLift = 0, endLift = 0) {
+      const u = clamp(progress, 0, 1);
+      tube.visible = tip.visible = u > 0 && opacity > .001;
+      paint.opacity = opacity;
+      if (!tube.visible) return;
+      if (startLift !== prevStart || endLift !== prevEnd) {
+        // TubeGeometry samples nine vertices per ring at equal arc lengths.
+        for (let i = 0; i < positions.count; i++) {
+          const lift = mix(startLift, endLift, Math.floor(i / 9) / segments);
+          positions.setY(i, original[i * 3 + 1] + lift);
+        }
+        positions.needsUpdate = true;
+        tube.geometry.computeBoundingSphere();
+        prevStart = startLift; prevEnd = endLift;
+      }
+      tube.geometry.setDrawRange(0, Math.floor(segments * u) * 48);
+      curve.getPointAt(u, tip.position);
+      tip.position.y += mix(startLift, endLift, u);
+      const tangent = curve.getTangentAt(u);
+      tangent.y += (endLift - startLift) / curve.getLength();
+      tip.quaternion.setFromUnitVectors(axis, tangent.normalize());
+    }
+    update(0);
+    return { tube, tip, update };
+  }
+  function carrier(geom, { parent = scene, paint = material('puck'), width = .76, height = .49 } = {}) {
+    const mesh = solid(parent, geom, paint), shadow = dropShadow(parent);
+    function update(position, size, ground) {
+      mesh.visible = shadow.visible = size > .001;
+      mesh.position.copy(position);
+      mesh.scale.set(width * size, height * size, width * size);
+      const altitude = Math.max(0, position.y - ground);
+      shadow.position.set(position.x, ground + .015, position.z);
+      shadow.scale.setScalar(Math.max(.35, 1.23 - .34 * altitude) * size);
+      shadow.material.opacity = clamp(.9 - .37 * altitude, .18, .9);
+    }
+    return { mesh, shadow, update };
+  }
+  function bar({ parent = scene, geom = new THREE.BoxGeometry(), paint = material('paper'),
+    x = 0, z = 0, width = .84, gain = 1.72 } = {}) {
+    const mesh = solid(parent, geom, paint), ghost = solid(parent, geom, ghostFill, ghostEdge);
+    function update(value, baseline = 0, floor = 0) {
+      for (const [body, amount, breadth] of [[mesh, value, width], [ghost, baseline, width * 1.24]]) {
+        body.visible = amount > .0001;
+        body.scale.set(breadth, Math.max(.001, amount * gain), breadth);
+        body.position.set(x, floor + body.scale.y / 2 + (body === ghost ? .002 : 0), z);
+      }
+    }
+    return { mesh, ghost, update };
+  }
+  function pick(targets, { onHover, onSelect } = {}) {
+    const controller = new AbortController();
+    picks.add(controller);
+    const ray = new THREE.Raycaster(), point = new THREE.Vector2();
+    const down = new Map();
+    let hovered = null, dragged = false;
+    function hit(e) {
+      const rect = canvas.getBoundingClientRect();
+      point.set(2 * (e.clientX - rect.left) / rect.width - 1, 1 - 2 * (e.clientY - rect.top) / rect.height);
+      scene.updateMatrixWorld();
+      ray.setFromCamera(point, camera);
+      return ray.intersectObjects(targets, false).find(({ object }) => {
+        for (let o = object; o; o = o.parent) if (!o.visible) return false;
+        return true;
+      })?.object ?? null;
+    }
+    function hover(obj) {
+      if (obj !== hovered) { hovered = obj; onHover?.(obj); }
+    }
+    function listen(type, fn) { canvas.addEventListener(type, fn, { signal: controller.signal }); }
+    listen('pointerdown', e => {
+      if (e.button !== 0) return;
+      dragged = down.size > 0;
+      down.set(e.pointerId, [e.clientX, e.clientY]);
+    });
+    listen('pointermove', e => {
+      const start = down.get(e.pointerId);
+      if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 5) dragged = true;
+      if (!down.size && !e.buttons && e.pointerType !== 'touch') hover(hit(e));
+    });
+    listen('pointerup', e => {
+      const start = down.get(e.pointerId);
+      down.delete(e.pointerId);
+      if (!start || dragged || Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 5) return;
+      const obj = hit(e);
+      if (obj) onSelect?.(obj);
+    });
+    listen('pointercancel', e => { down.delete(e.pointerId); hover(null); });
+    listen('pointerleave', () => hover(null));
+    return () => { controller.abort(); picks.delete(controller); };
   }
   function render() { renderer.render(scene, camera); }
   function theme(dark) {
+    scene.userData.dark = dark;
     grid.material.opacity = dark ? .33 : .19;
-    line.color.set(dark ? '#B9AA98' : ink);
+    line.color.set(dark ? '#C8B9A6' : ink);
+    ghostEdge.color.set(dark ? '#F39B80' : coral);
+    ghostFill.color.copy(ghostEdge.color);
+    for (const mat of materials) mat.userData.theme(dark);
+    scene.traverse(obj => obj.userData.theme?.(dark));
     moved = true;
   }
   function dispose() {
@@ -165,26 +327,23 @@ export function createCoralStage(host, options = {}) {
       }
     });
     assets.forEach(a => a.dispose());
-    renderer.dispose(); canvas.remove(); note.remove();
+    renderer.dispose(); canvas.remove(); notes.forEach(note => note.remove());
+    picks.forEach(controller => controller.abort());
   }
   return {
     scene, camera, renderer, canvas, orbit, dpr, line, ghostFill, ghostEdge, grid,
-    material(opts) {
-      const mat = createCoralMaterial(opts, dpr);
-      materials.add(mat);
-      return mat;
-    },
+    material, arc, carrier, bar, pick, projectNotes,
     solid, dropShadow, view, stepCamera, projectNote, render, theme, dispose,
     get cameraMoving() { return cameraMove !== null; },
     markDirty() { moved = true; },
   };
 }
 
-function printFill(cap, side, hatch, dpr) {
+function printFill(dpr) {
   return new THREE.ShaderMaterial({
     transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
-    uniforms: { cap: { value: new THREE.Color(cap) }, side: { value: new THREE.Color(side) },
-      ink: { value: new THREE.Color(ink) }, hatch: { value: new THREE.Color(hatch) },
+    uniforms: { cap: { value: new THREE.Color() }, side: { value: new THREE.Color() },
+      ink: { value: new THREE.Color(ink) }, hatch: { value: new THREE.Color() },
       alpha: { value: 1 }, dpr },
     vertexShader: `varying vec3 nEye;
       void main(){ nEye = normalMatrix * normal;
@@ -193,7 +352,8 @@ function printFill(cap, side, hatch, dpr) {
       void main(){ vec3 n = normalize(nEye);
         float d = abs(fract((gl_FragCoord.x-gl_FragCoord.y)*0.7071/(6.*dpr)+0.5)-0.5)*6.;
         float line = 1.-smoothstep(.32,.32+.95/dpr,d);
-        vec3 c = (n * mat3(viewMatrix)).y > .63 ? cap : n.x < -.05 ? ink : mix(side,hatch,line);
+        vec3 wall = mix(ink, mix(side,hatch,line), smoothstep(-.056,-.044,n.x));
+        vec3 c = mix(wall,cap,smoothstep(.624,.636,(n * mat3(viewMatrix)).y));
         gl_FragColor = vec4(c,alpha);
         #include <colorspace_fragment>
       }`,
@@ -201,20 +361,8 @@ function printFill(cap, side, hatch, dpr) {
 }
 
 function tileLabel(text, hazard, anisotropy) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 192; canvas.height = 94;
-  const g = canvas.getContext('2d');
-  g.fillStyle = hazard ? paper : ink;
-  g.font = 'bold italic 86px Georgia'; g.fillText('s', 25, 65);
-  g.font = 'bold 56px Georgia'; g.fillText(text, 68, 83);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = anisotropy;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.02, .50),
-    new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.renderOrder = 5;
-  return mesh;
+  return createTextPlate('s', { sub: text, anisotropy, color: hazard ? paper : ink,
+    darkColor: hazard ? paper : '#EFE6D8' });
 }
 
 export class JoinedArc extends THREE.Curve {
@@ -230,7 +378,7 @@ export class JoinedArc extends THREE.Curve {
 
 function pathFor(edge, states, actions) {
   const p = states[edge.from], q = states[edge.to];
-  const start = vec(p.x-.23, .54, p.z+.30), end = vec(q.x-.23, .54, q.z+.30);
+  const start = vec(p.x+.12, .30, p.z-.26), end = vec(q.x+.12, .30, q.z-.26);
   const mid = start.clone().lerp(end, .5);
   mid.y += 2.28;
   const bounce = edge.kind === 'wall' || edge.kind === 'boundary';
@@ -242,7 +390,8 @@ function pathFor(edge, states, actions) {
     return new JoinedArc(new THREE.QuadraticBezierCurve3(start,high,contact),
       new THREE.QuadraticBezierCurve3(contact,low,end),.5);
   }
-  if (edge.kind === 'stay') mid.x += .32;
+  if (edge.kind === 'stay') return new THREE.CubicBezierCurve3(start,
+    start.clone().add(vec(-1.35, 1.8, -.6)), end.clone().add(vec(.8, 1.55, -.9)), end);
   const main = new THREE.QuadraticBezierCurve3(start, mid, end);
   if (edge.kind !== 'wind') return main;
 
@@ -256,46 +405,51 @@ function pathFor(edge, states, actions) {
   return new JoinedArc(ordinary, new THREE.QuadraticBezierCurve3(fork,control,end), split, split);
 }
 
-export function createCoralBoard(host, states, actions) {
+export function createCoralBoard(host, states, actions, { onHoverState, onSelectState } = {}) {
   const stage = createCoralStage(host, { ariaLabel: '立体网格，可拖动旋转或使用视角按钮' });
-  const { scene, renderer, solid, line, ghostFill, ghostEdge } = stage;
+  const { scene, renderer, solid, line } = stage;
   const box = new THREE.BoxGeometry(), cylinder = new THREE.CylinderGeometry(.5, .5, 1, 32);
   const basic = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, opacity, transparent: true });
   const block = stage.material();
-  const fill = stage.material({ cap: CORAL_PALETTE.puckCap });
+  const fill = stage.material('puck');
   const platform = solid(scene, box, block);
   platform.position.y = -.30; platform.scale.set(6.66, .27, 6.66);
   const ringGeometry = new THREE.RingGeometry(.47, .51, 60);
   const tiles = states.map((s, i) => {
     const group = new THREE.Group(); group.position.set(s.x, 0, s.z); scene.add(group);
-    const material = stage.material(s.hazard ? { cap: CORAL_PALETTE.hazardCap, side: CORAL_PALETTE.hazardSide } : {});
+    const material = stage.material(s.hazard ? 'hazard' : 'paper');
     const tile = solid(group, box, material, line.clone());
-    const pillar = solid(group, box, block);
-    const ghost = solid(group, box, ghostFill, ghostEdge);
+    const bar = stage.bar({ parent: group, geom: box, paint: block, x: .12, z: -.26 });
+    tile.userData.state = bar.mesh.userData.state = i;
     const label = tileLabel(String(s.id), s.hazard, renderer.capabilities.getMaxAnisotropy());
     group.add(label);
     const ring = new THREE.Mesh(ringGeometry, basic(coral));
+    ring.userData.theme = dark => ring.material.color.set(dark ? paperDark.hatch : coral);
+    ring.material.depthWrite = false; ring.renderOrder = 4;
     ring.rotation.x = -Math.PI / 2; group.add(ring);
     // The flag marks the goal independently of the policy's absorbing self-loop.
     const markers = [];
     if (i === states.length - 1) {
       const pole = solid(group, cylinder, basic(ink), tile.children[0].material);
-      pole.position.set(.63, .81, .31); pole.scale.set(.045, 1.10, .045);
+      pole.position.set(.94, .81, -.88); pole.scale.set(.045, 1.10, .045);
       const flag = solid(group, box, basic(coral), tile.children[0].material);
-      flag.position.set(.42, 1.19, .31); flag.scale.set(.44, .31, .055);
+      flag.position.set(.76, 1.19, -.88); flag.scale.set(.36, .31, .055);
+      pole.userData.theme = dark => pole.material.color.set(dark ? '#C8B9A6' : ink);
+      flag.userData.theme = dark => flag.material.color.set(dark ? paperDark.hatch : coral);
       markers.push(pole,flag);
     }
-    return { tile, pillar, ghost, label, ring, group, markers };
+    return { tile, bar, label, ring, group, markers };
   });
-  const tipGeo = new THREE.ConeGeometry(.084,.23,9);
-  const routes = new Map(), segments = 80;
+  stage.pick(tiles.flatMap(t => [t.tile, t.bar.mesh]), {
+    onHover: obj => onHoverState?.(obj?.userData.state ?? -1),
+    onSelect: obj => onSelectState?.(obj.userData.state),
+  });
+  const routes = new Map();
   function route(edge) {
     if (routes.has(edge.key)) return routes.get(edge.key);
     const curve = pathFor(edge, states, actions);
-    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, segments, .035, 8, false), basic(coral));
-    const tip = new THREE.Mesh(tipGeo, tube.material);
-    const puck = solid(scene, cylinder, fill);
-    const shadow = stage.dropShadow();
+    const arc = stage.arc(curve);
+    const carrier = stage.carrier(cylinder, { paint: fill });
     const frame = new THREE.LineSegments(platform.children[0].geometry, new THREE.LineBasicMaterial({
       color: '#FE684C', transparent: true, depthTest: false, depthWrite: false }));
     frame.renderOrder = 7;
@@ -303,14 +457,14 @@ export function createCoralBoard(host, states, actions) {
     const s = states[edge.from];
     frame.position.set(s.x + dx * 1.04, .77, s.z + dz * 1.04);
     frame.scale.set(dx ? .055 : 1.26, 1, dz ? .055 : 1.26);
-    scene.add(tube, tip, frame);
-    const item = { curve, tube, tip, puck, shadow, frame };
+    scene.add(frame);
+    const item = { curve, arc, carrier, frame };
     routes.set(edge.key, item); return item;
   }
-  const axis = vec(0,1,0);
+  const position = vec(0,0,0);
   function draw(data, now, changed) {
     if (!stage.stepCamera(now) && !changed) return;
-    tiles.forEach(({ group, tile, pillar, label, ring, ghost, markers }, i) => {
+    tiles.forEach(({ group, tile, bar, label, ring, markers }, i) => {
       const v = data.tiles[i], h = .46 + 1.15 * v.lift, top = h - .16;
       group.position.y = v.dip;
       tile.position.y = h / 2 - .16; tile.scale.set(2.04,h,2.04);
@@ -318,46 +472,43 @@ export function createCoralBoard(host, states, actions) {
       tile.children[0].material.opacity = v.alpha;
       for (const marker of markers) marker.material.opacity = v.alpha;
       label.position.set(-.42, top + .012, .60); label.material.opacity = v.alpha;
-      pillar.visible = v.mass > .0001;
-      pillar.scale.set(.84, Math.max(.001,1.72*v.mass), .84);
-      pillar.position.set(.12, top + pillar.scale.y/2, -.26);
-      ghost.visible = v.base > .001;
-      ghost.scale.set(1.04, Math.max(.001,1.72*v.base), 1.04);
-      ghost.position.set(.20,top+ghost.scale.y/2,-.38);
-      ring.position.set(0,top+.022,0); ring.scale.setScalar(1.1 + v.ring * .69);
+      bar.update(v.mass, v.base, top);
+      ring.position.set(.12,top+.022,-.26); ring.scale.setScalar(1.28 + v.ring * .69);
       ring.material.opacity = Math.max(v.focus, v.ring);
+      ring.visible = ring.material.opacity > .001;
     });
     const live = new Set(data.routes.map(e => e.key));
     for (const [key, r] of routes) {
-      if (!live.has(key)) for (const mesh of [r.tube,r.tip,r.puck,r.shadow,r.frame]) mesh.visible = false;
+      if (!live.has(key)) for (const mesh of [r.arc.tube, r.arc.tip, r.carrier.mesh, r.carrier.shadow, r.frame]) mesh.visible = false;
     }
     for (const e of data.routes) {
-      const { curve,tube,tip,puck,shadow,frame } = route(e);
-      const rings = Math.floor(segments * e.draw);
-      tube.geometry.setDrawRange(0, rings * 8 * 6);
-      tube.material.opacity = e.opacity;
-      tube.visible = tip.visible = rings > 0 && e.opacity > .001;
-      curve.getPointAt(e.draw,tip.position);
-      tip.quaternion.setFromUnitVectors(axis,curve.getTangentAt(Math.min(.9999, e.draw)));
+      const { curve, arc, carrier, frame } = route(e);
       const source = data.tiles[e.from], destination = data.tiles[e.to];
-      const ground = .30 + mix(1.15*source.lift+source.dip, 1.15*destination.lift+destination.dip, e.flight);
-      tube.position.y = ground - .30;
-      tip.position.y += ground - .30;
-      curve.getPoint(e.flight,puck.position); puck.position.y += ground - .30;
+      const floorLift = tile => 1.15 * tile.lift + tile.dip;
+      const sourceLift = floorLift(source) + 1.72 * source.mass;
+      const destLift = floorLift(destination) + 1.72 * destination.mass;
+      arc.update(e.draw, e.opacity, sourceLift, destLift);
+      curve.getPoint(e.flight, position);
+      // Preserve the shared time parameter of the wind branch at launch.
+      const lengths = curve.getLengths(), j = e.flight * (lengths.length - 1);
+      const distance = mix(lengths[Math.floor(j)], lengths[Math.ceil(j)], j % 1) / curve.getLength();
       const size = Math.cbrt(Math.max(0, e.load));
-      puck.visible = shadow.visible = size > .015;
-      puck.scale.set(.76*size,.49*size,.76*size);
-      puck.position.y += (.245*size - .24) * (1-Math.sin(Math.PI*e.flight));
-      const height = puck.position.y - ground;
-      shadow.position.set(puck.position.x,ground+.024,puck.position.z);
-      shadow.scale.setScalar((1.23 - .34*height)*size);
-      shadow.material.opacity = clamp(.9-.37*height, .18, .9);
+      position.y += mix(sourceLift, destLift, distance) + .245 * size;
+      carrier.update(position, size, .30 + mix(floorLift(source), floorLift(destination), distance));
       frame.visible = e.impact > .001; frame.material.opacity = e.impact;
     }
     stage.render();
     const tile = states[data.end];
-    stage.projectNote([tile.x, .88 + 1.72*data.tiles[data.end].mass + 1.15*data.tiles[data.end].lift, tile.z],
-      data.note, data.noteAlpha);
+    const notes = [];
+    const index = data.tiles.findIndex(v => v.focus > .5);
+    if (index >= 0) {
+      const s = states[index], v = data.tiles[index];
+      notes.push({ pos: [s.x+.12, .59+v.dip+1.15*v.lift+1.72*v.mass, s.z-.26],
+        text: 's' + s.id + ' · 柱中概率 ' + String(Number(v.mass.toPrecision(15))) });
+    }
+    notes.push({ pos: [tile.x+.12, .88 + 1.72*data.tiles[data.end].mass + 1.15*data.tiles[data.end].lift, tile.z-.26],
+      text: data.note, alpha: data.noteAlpha });
+    stage.projectNotes(notes);
   }
   return {
     draw, view: stage.view,
@@ -366,10 +517,7 @@ export function createCoralBoard(host, states, actions) {
       stage.theme(dark);
       for (const { tile } of tiles) tile.children[0].material.color.copy(line.color);
     },
-    dispose() {
-      if (!routes.size) tipGeo.dispose();
-      stage.dispose();
-    },
+    dispose: stage.dispose,
   };
 }
 
@@ -452,7 +600,11 @@ export function mountCoralBook(root, spec) {
     <label class="cb-ghost"><input type="checkbox">${ghostLabel}</label></div></div></aside></div>`;
   const $ = q => root.querySelector(q);
   $('.cb-cover h1').textContent = spec.title;
-  const reader = $('.cb-reader'), pane = $('.cb-viewport'), stage = spec.createStage(pane);
+  let hoveredState = -1, selectedState = -1;
+  const reader = $('.cb-reader'), pane = $('.cb-viewport'), stage = spec.createStage(pane, {
+    onHoverState(index) { hoveredState = index; syncSelection(); },
+    onSelectState(index) { selectedState = index; syncSelection(); },
+  });
   const readerSections = [...reader.querySelectorAll('section[data-section]')];
   const follow = $('.cb-follow input'), timeline = $('.cb-timebar'), ghostBox = $('.cb-ghost input');
   const playButton = $('.cb-play'), phaseEl = $('.cb-phase'), massEl = $('.cb-mass'), timeEl = $('.cb-time');
@@ -485,10 +637,20 @@ export function mountCoralBook(root, spec) {
     playButton.textContent = playing ? 'Ⅱ 暂停' : '▶ 播放';
     playButton.setAttribute('aria-pressed',playing);
   }
+  function syncSelection() {
+    const index = hoveredState >= 0 ? hoveredState : selectedState;
+    stage.select?.(index);
+    binding?.state?.(index);
+    dirty = true;
+  }
+  function clearSelection() {
+    hoveredState = selectedState = -1;
+    syncSelection();
+  }
   function demoAction(s,a,manual = true) {
     if (stage.allows && !stage.allows(s-1,a-1)) return;
     manualAction = manual; deferred = false; morph(190); seek = null; action = {from:s-1,action:a-1,u:0};
-    stage.select?.(-1); setPlaying(true);
+    clearSelection(); setPlaying(true);
   }
   function setTime(value) {
     if (!Number.isFinite(value)) return;
@@ -497,7 +659,7 @@ export function mountCoralBook(root, spec) {
     time = clamp(value,0,stage.duration); setPlaying(false); dirty = true;
   }
   function travel(value, auto, end = stage.duration) {
-    morph(); action = null; stage.select?.(-1); setPlaying(false); stopAt = end;
+    morph(); action = null; clearSelection(); setPlaying(false); stopAt = end;
     seek = {from:time,to:value,start:performance.now(),auto};
   }
   function setGhost(value) {
@@ -564,7 +726,9 @@ export function mountCoralBook(root, spec) {
   const ticks = Array.from({ length: tickCount + 1 }, (_, k) => {
     const t = k * stage.duration / tickCount;
     const label = spec.tickLabels?.[k] ?? String(Number(t.toFixed(2)));
-    return button($('.cb-ticks'), label, () => travel(t, false));
+    const tick = button($('.cb-ticks'), label, () => travel(t, false));
+    tick.style.left = (100 * k / tickCount) + '%';
+    return tick;
   });
   let activeTick = -1;
   on(timeline,'input',() => setTime(Number(timeline.value)));
@@ -588,7 +752,7 @@ export function mountCoralBook(root, spec) {
     view: name => { stage.board.view(name); syncCameraButtons(name); },
     get time() { return time; }, get frame() { return previous; }, get snapshot() { return stage.snapshot; },
     get playing() { return playing; }, get duration() { return stage.duration; },
-    select(i) { morph(200); stage.select?.(i); },
+    select(i) { hoveredState = -1; selectedState = i; syncSelection(); },
     previewAt(value) {
       if (!action && !seek && time === value && !playing) return;
       travel(clamp(value,0,stage.duration),false);
@@ -642,8 +806,10 @@ export function mountCoralBook(root, spec) {
         else next = stage.blend ? stage.blend(transition.from,next,ease(f)) : blendFrame(transition.from,next,ease(f));
       }
       previous = next; dirty = false;
-      phaseEl.textContent = String((next.phase ?? 0)+1).padStart(2,'0')+'　'+(next.phaseName ?? '');
-      phaseEl.style.setProperty('--beat',((next.u ?? 0)*100)+'%');
+      const kStep = Math.round(time / stepDuration);
+      const resting = !action && (time === stage.duration || (time / stepDuration) % 1 < .002);
+      phaseEl.textContent = resting ? (kStep === 0 ? '00 初始分布' : '稳态 · k = ' + kStep) : String((next.phase ?? 0)+1).padStart(2,'0')+'　'+(next.phaseName ?? '');
+      phaseEl.style.setProperty('--beat',(resting ? 0 : (next.u ?? 0)*100)+'%');
       massEl.textContent = spec.readout
         ? spec.readout(next)
         : (typeof next.readout === 'string'
@@ -653,6 +819,7 @@ export function mountCoralBook(root, spec) {
                 : ''));
       const clock = 't = '+time.toFixed(2)+' / '+stage.duration.toFixed(1);
       timeEl.textContent = action ? '回放 '+(action.u*actionDuration).toFixed(2)+' / '+actionDuration.toFixed(2)+' s　·　'+clock : clock;
+      timeline.setAttribute('aria-valuetext', clock);
       timeline.value = time; timeline.style.setProperty('--fill',(100*time/stage.duration)+'%');
       const k = Math.min(tickCount, Math.floor(time * tickCount / stage.duration + 1e-6));
       if (k !== activeTick) {

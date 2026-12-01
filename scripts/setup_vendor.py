@@ -12,29 +12,9 @@ from urllib.parse import quote
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_FONTS_SRC = REPO_ROOT / "kit" / "fonts"
 KATEX_SRC = REPO_ROOT / "kit" / "katex"
-THREE_SRC = REPO_ROOT / "examples" / "shared" / "vendor" / "three"
+THREE_SRC = REPO_ROOT / "kit" / "vendor" / "three"
 
-BASE_FILES = {
-    "package/build/three.core.js": "three.core.js",
-    "package/build/three.webgpu.js": "three.webgpu.js",
-    "package/build/three.tsl.js": "three.tsl.js",
-    "package/examples/jsm/environments/RoomEnvironment.js": "addons/environments/RoomEnvironment.js",
-    "package/examples/jsm/geometries/RoundedBoxGeometry.js": "addons/geometries/RoundedBoxGeometry.js",
-    "package/examples/jsm/utils/BufferGeometryUtils.js": "addons/utils/BufferGeometryUtils.js",
-}
-
-LEGACY_FILES = {
-    "package/build/three.module.js": "three.module.js",
-}
-
-FX_FILES = {
-    "package/examples/jsm/tsl/display/BloomNode.js": "addons/tsl/display/BloomNode.js",
-    "package/examples/jsm/tsl/display/GaussianBlurNode.js": "addons/tsl/display/GaussianBlurNode.js",
-    "package/examples/jsm/tsl/display/DepthOfFieldNode.js": "addons/tsl/display/DepthOfFieldNode.js",
-}
-
-# Kept for backward compatibility with scripts importing REQUIRED_FILES
-REQUIRED_FILES = {**BASE_FILES, **LEGACY_FILES, **FX_FILES}
+THREE_FILES = {f"package/build/{name}": name for name in ("three.core.js", "three.module.js")}
 
 CJK_BASE_PUNCT = (
     "，。、；：？！“”‘’（）【】《》—…·「」『』℃°±×÷≠≤≥≈→←↑↓↔⇒⇔⌘"
@@ -46,19 +26,13 @@ def vendor_three(
     target_dir: Path,
     version: str = "0.187.0",
     *,
-    include_legacy: bool = True,
-    include_fx: bool = True,
     from_npm: bool = False,
 ) -> Path:
     """Copy bundled Three.js, or extract the requested npm version if needed."""
     target_dir = target_dir.resolve()
     out_dir = target_dir / "vendor" / "three"
 
-    files_to_extract = dict(BASE_FILES)
-    if include_legacy:
-        files_to_extract.update(LEGACY_FILES)
-    if include_fx:
-        files_to_extract.update(FX_FILES)
+    files_to_extract = THREE_FILES
 
     if THREE_SRC.is_dir() and not from_npm:
         sources = [THREE_SRC / rel_dest for rel_dest in files_to_extract.values()]
@@ -108,14 +82,6 @@ def vendor_three(
                     raise RuntimeError(f"Unable to read {src_member}")
                 dest_path.write_bytes(extracted.read())
 
-    # Sanity-check split ESM imports so offline module resolution is guaranteed.
-    webgpu_head = (out_dir / "three.webgpu.js").read_text(encoding="utf-8", errors="ignore")[:16384]
-    if "three.core.js" not in webgpu_head or "three.tsl.js" not in webgpu_head:
-        print("Warning: three.webgpu.js header did not mention three.core.js and three.tsl.js", file=sys.stderr)
-    if include_legacy:
-        module_head = (out_dir / "three.module.js").read_text(encoding="utf-8", errors="ignore")[:8192]
-        if "three.core.js" not in module_head:
-            print("Warning: three.module.js header did not mention three.core.js", file=sys.stderr)
     return out_dir
 
 
@@ -309,7 +275,6 @@ def main() -> None:
         epilog=(
             "Examples:\n"
             "  python scripts/setup_vendor.py my-explainer\n"
-            "  python scripts/setup_vendor.py examples/shared --no-fonts\n"
             "  python scripts/setup_vendor.py my-explainer --fonts-only\n"
             "  uv run --with fonttools --with brotli python scripts/setup_vendor.py my-explainer "
             "--fonts-only --subset-cjk my-explainer\n"
@@ -318,8 +283,6 @@ def main() -> None:
     parser.add_argument("target", type=Path, help="Destination project directory (receives vendor/three/, kit/fonts/, and kit/katex/)")
     parser.add_argument("--version", default="0.187.0", help="Version to use when fetching from npm (default: 0.187.0)")
     parser.add_argument("--from-npm", action="store_true", help="Fetch Three.js from npm instead of using the bundled copy")
-    parser.add_argument("--no-legacy", action="store_true", help="Omit legacy three.module.js WebGL-only bundle")
-    parser.add_argument("--no-fx", action="store_true", help="Omit TSL post-processing display nodes (Bloom/DoF)")
     parser.add_argument("--no-fonts", action="store_true", help="Skip syncing offline kit/fonts/ WOFF2 assets")
     parser.add_argument("--no-katex", action="store_true", help="Skip syncing offline KaTeX ESM and CSS")
     parser.add_argument("--fonts-only", action="store_true", help="Sync/subset offline fonts and sync KaTeX (skip npm pack three)")
@@ -355,8 +318,6 @@ def main() -> None:
         out_dir = vendor_three(
             args.target,
             args.version,
-            include_legacy=not args.no_legacy,
-            include_fx=not args.no_fx,
             from_npm=args.from_npm,
         )
         label = "bundled Three.js" if THREE_SRC.is_dir() and not args.from_npm else f"three@{args.version}"

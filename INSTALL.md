@@ -8,8 +8,6 @@
 
 Dimensify is an agent skill and a zero-build ESM kit for offline 4D experiments (3D plus time). Use one installation method per agent.
 
-These instructions use the current local checkout. The public GitHub version currently installs as **Simulify**. [Public installation guide](https://github.com/yizhang-dream/simulify/blob/main/INSTALL.md)
-
 ### Antigravity (plugin)
 
 1. Copy the current checkout to `~/.gemini/config/plugins/dimensify`.
@@ -32,15 +30,13 @@ The plugin loads in the next session, or after `/reload-plugins`.
 
 Copy the entire checkout into your agent's skills directory, for example `~/.agents/skills/dimensify`, so the kit, scripts, and vendor files stay available. The skill entry is the root [`SKILL.md`](SKILL.md).
 
-The authoring CLI uses Python 3.10+, and browser verification uses uv and Playwright. The repository tests use Node.js 20+. [Build and preview an experiment](README.md#build-an-experiment)
+The authoring CLI uses Python 3.10+, and browser verification uses uv, Playwright and a local Chromium browser. The repository tests use Node.js 22.15+. [Build and preview an experiment](README.md)
 
 ---
 
 ## 中文
 
 Dimensify 是一个 Agent Skill 和零构建 ESM 套件，用于制作可离线使用的 4D 实验（3D 加时间）。每个 Agent 选一种方式安装。
-
-以下说明使用当前本地检出版本。GitHub 公开版目前以 **Simulify** 为名安装。[公开版安装说明](https://github.com/yizhang-dream/simulify/blob/main/INSTALL.md#中文)
 
 ### Antigravity（插件）
 
@@ -64,4 +60,4 @@ claude plugin install dimensify@dimensify
 
 把当前检出版本整仓复制到 Agent 的 skills 目录，例如 `~/.agents/skills/dimensify`，保留套件、脚本及随仓依赖。技能入口为根目录 [`SKILL.md`](SKILL.md)。
 
-制作脚本使用 Python 3.10+，浏览器校验还需要 uv 和 Playwright。仓库测试使用 Node.js 20+。[制作并预览实验](README.zh-CN.md#做一个实验)
+制作脚本使用 Python 3.10+，浏览器校验还需要 uv、Playwright 和本机 Chromium 浏览器。仓库测试使用 Node.js 22.15+。[制作并预览实验](README.zh-CN.md)

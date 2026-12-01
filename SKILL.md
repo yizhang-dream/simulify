@@ -2,7 +2,7 @@
 name: dimensify
 description: >-
   Build an offline, interactive 3D+T textbook or mechanism experiment with rewindable time.
-  CoralBook 4D is the only authoring style. It pairs full-density scrollable prose, KaTeX equations, and
+  Use CoralBook 4D with semantic print materials, 3D picking and synchronized Ghost comparisons. It pairs full-density scrollable prose, KaTeX equations, and
   interactive tables on the left with a sticky orbitable Coral-Hatched 3D+T stage on the right.
   Route static diagrams to Archify and rendered videos to Onetake.
 ---
@@ -19,7 +19,7 @@ From the skill root, scaffold a self-contained offline CoralBook chapter in the 
 python scripts/new_bench.py "<demo-dir>" --title "<title>" --with-vendor
 ```
 
-The scaffold creates only three small files (`index.html`, `book.js`, `stage.js`) backed by [kit/coral-book-4d.js](kit/coral-book-4d.js) and [kit/coral-book-4d.css](kit/coral-book-4d.css). Keep authoring fast by writing **only chapter content + pure math/choreography**, never hand-writing layout CSS, custom camera rigs, or raw PBR lighting.
+The scaffold creates three authoring files (`index.html`, `book.js`, `stage.js`) backed by [kit/coral-book-4d.js](kit/coral-book-4d.js) and [kit/coral-book-4d.css](kit/coral-book-4d.css). Keep authoring fast by writing **only chapter content + pure math/choreography**, never hand-writing layout CSS, custom camera rigs, or raw PBR lighting.
 
 ### Authoring contract
 
@@ -35,6 +35,9 @@ The scaffold creates only three small files (`index.html`, `book.js`, `stage.js`
    - Support smooth reverse scrubbing on continuous time `t`, plus **4D Ghost comparison** (`ghost` baseline overlay in the same 3D space at the same timestamp `t`).
 3. **Locked Coral-Hatched Architectural Print look**:
    - Always build 3D solids through `createCoralStage` + `stage.material(...)` (`printFill` NPR shader: warm paper top #FAF6EE, charcoal shadow #1C1B19, 45° screen-space coral hatching #E05A47) + `stage.solid(...)` (`EdgesGeometry` ink outlines), supporting both light and dark themes cleanly.
+   - Reuse the stage primitives. Call `arc.update(progress, opacity, startLift, endLift)` on a returned arc, `carrier.update(position, size, ground)` for its moving load, and `bar.update(value, baseline, floor)` for the live and Ghost columns. Anchor the carrier bottom to the rising column during deposit.
+   - Choose `paper`, `puck`, `hazard`, `accent` or `muted` in `stage.material`. Theme changes update shader colors and text plates. Dark paper uses warm gray caps and light stone outlines.
+   - Wire `stage.pick(targets, { onHover, onSelect })` to the second argument of the book's stage factory (`onHoverState`, `onSelectState`, zero-based index, `-1` clears hover). Use `bind().state(index)` to highlight a reading control. Pass projected readouts to `stage.projectNotes([{pos, text, alpha}])` in priority order.
    - Reference flagship example: [examples/rl-ch1-book/book.js](examples/rl-ch1-book/book.js) and [examples/rl-ch1-book/stage.js](examples/rl-ch1-book/stage.js).
 Use Archify for static 2D relationships and Onetake for a rendered video. See [topic fit](references/topic-fit.md).
 
