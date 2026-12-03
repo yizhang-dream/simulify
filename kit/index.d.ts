@@ -54,6 +54,8 @@ declare module "*/coral-book-4d.js" {
     gridSize?: number;
     gridDivisions?: number;
     gridY?: number;
+    safeTopRatio?: number;
+    safeBottomRatio?: number;
     ariaLabel?: string;
     onOrbitStart?: (() => void) | null;
     onNeedFrame?: (() => void) | null;
@@ -84,8 +86,9 @@ declare module "*/coral-book-4d.js" {
     getCamera(): { target: [number, number, number]; radius: number; phi: number; theta: number; zoom: number };
     stepCamera(now: number): boolean; render(): void; theme(dark: boolean): void; dispose(): void;
   }
+  export type CoralStateHandlers = StateHandlers & { safeTopRatio?: number; safeBottomRatio?: number };
   export function createCoralBoard(host: HTMLElement, states: { id: number; x: number; z: number; hazard?: boolean }[],
-    actions: number[][], handlers?: StateHandlers): {
+    actions: number[][], handlers?: CoralStateHandlers): {
     draw(frame: any, now: number, changed: boolean): boolean; view(name: string): void;
     focusOn(point: Point, opts?: { blend?: number; zoom?: number | null; force?: boolean }): void;
     setCamera(pose?: CameraPose): void;
@@ -94,6 +97,7 @@ declare module "*/coral-book-4d.js" {
     theme(dark: boolean): void;
     readonly cameraMoving: boolean; readonly active: boolean; dispose(): void;
   };
+  export function enhanceScrollables(container: HTMLElement, rootHost?: HTMLElement, signal?: AbortSignal): void;
   export function mountCoralBook(root: HTMLElement, spec: {
     title: string;
     breadcrumb: string;
@@ -122,6 +126,7 @@ declare module "*/coral-book-4d.js" {
       series: Array<{ label: string; values: number[]; baseValues?: number[] | null; color?: string }>;
     } | null;
     glossary?: Record<string, { title: string; body: string; section?: string; sectionNumber?: string }>;
+    coverage?: Array<{ kind: string; label: string; section: string }>;
     tickLabels?: string[];
     chapters?: Array<{ title: string; href: string; active?: boolean }>;
     bind?: (reader: HTMLElement, api: any) => { refresh?: (snapshot: any, meta?: { ghost: boolean; baseline: any }) => void; time?: (t: number) => void; state?: (index: number) => void } | void;
@@ -192,6 +197,7 @@ declare module "*/film-book.js" {
     beats: FilmBeat[];
     sections: Array<{ id: string; number: string; title: string; html: string }>;
     glossary?: Record<string, { title: string; body: string; section?: string; sectionNumber?: string }>;
+    coverage?: Array<{ kind: string; label: string; section: string }>;
     readout?: (frame: any, params: Record<string, any>) => string;
     bind?: (column: HTMLElement, api: FilmBookApi) => {
       state?: (index: number) => void;

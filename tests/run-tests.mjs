@@ -54,6 +54,10 @@ for (const u of [.16, .46, .73, .94]) {
 }
 const trapFrame = evaluateStep(model({ ...DEFAULTS, ...PRESETS.trap }), model(), 3.9, null, 8, true);
 assert.ok(trapFrame.equation.includes('Δ'), `expected Ghost delta in equation, got: ${trapFrame.equation}`);
+assert.equal(trapFrame.tiles[4].policy[0].action, 0);
+const baseStep1 = evaluateStep(model(), model(), 0.9, null, -1, false);
+assert.ok(baseStep1.note.includes('s2=0.50') && baseStep1.note.includes('s4=0.50'), `expected tied maxima in note: ${baseStep1.note}`);
+assert.equal(baseStep1.tiles[4].policy[0].action, 2);
 const frontmatter = file => fs.readFileSync(path.join(ROOT, file), 'utf8').split(/^---\s*$/m)[1];
 assert.equal(frontmatter('SKILL.md'), frontmatter('skills/dimensify/SKILL.md'));
 for (const name of ['README.md', 'README.zh-CN.md', 'INSTALL.md', 'SKILL.md', 'skills/dimensify/SKILL.md',
@@ -127,7 +131,10 @@ try {
   assert.notEqual(runPython(['scripts/new_bench.py', coralBookTarget, '--with-vendor']).status, 0);
   assert.equal(fs.readFileSync(stageFile, 'utf8'), stageSource);
 
+  const { book } = await import('../examples/rl-ch1-book/book.js');
   const { filmBook, markovStepTime } = await import('../examples/rl-ch1-filmbook/book.js');
+  assert.equal(book.coverage.length, filmBook.coverage.length);
+  assert.ok(book.coverage.length >= 9);
   assert.equal(filmBook.beats.length, 7);
   let cursor = 0;
   const scheduledBeats = filmBook.beats.map((b, index) => {
@@ -204,8 +211,9 @@ for target in ('examples/rl-ch1-book', 'examples/rl-ch1-filmbook'):
     entry = demo / 'index.html'
     cfg = finalize.Entry(entry.read_text(encoding='utf-8-sig'))
     coral = finalize.coral_sources(demo, entry, cfg)
-    ped = finalize.inspect_pedagogy(coral)
+    ped = finalize.inspect_pedagogy(coral, demo)
     assert ped['sections'] >= 4 and ped['interactiveAnchors'] >= 10, (target, ped)
+    assert ped['coverageItems'] >= 9 and isinstance(ped['missingGlyphs'], str), (target, ped)
 print('OK')
 `], { cwd: ROOT, encoding: 'utf8' });
   assert.equal(pedOut.trim(), 'OK');

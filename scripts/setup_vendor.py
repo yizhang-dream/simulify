@@ -1,5 +1,6 @@
 """Install offline Three.js and KaTeX runtimes and four-tier WOFF2 fonts into a Dimensify project."""
 import argparse
+import json
 import shutil
 import subprocess
 import sys
@@ -109,7 +110,7 @@ def sync_fonts(
             magic = item.read_bytes()[:4]
             if magic != b"wOF2":
                 raise RuntimeError(f"Invalid WOFF2 signature in {item.name}: {magic!r}")
-        elif item.name not in {"fonts.css", "LICENSES.txt"}:
+        elif item.name not in {"fonts.css", "LICENSES.txt", "glyph-manifest.json"}:
             continue
         shutil.copy2(item, dest_dir / item.name)
         copied += 1
@@ -254,6 +255,16 @@ def subset_cjk_for_project(
             if "fvar" not in serif and serif["OS/2"].usWeightClass != 400:
                 regular_src = DEFAULT_FONTS_SRC / "NotoSerifSC-Regular.woff2"
         written.append(_build_one(regular_src, "NotoSerifSC-Regular.woff2", {"wght": 400}))
+    def _cjk_str(woff2_path: Path) -> str:
+        if not woff2_path.is_file():
+            return ""
+        with TTFont(woff2_path) as tf:
+            return "".join(sorted(chr(cp) for cp in tf.getBestCmap() if 0x4E00 <= cp <= 0x9FFF))
+    manifest = {
+        "sans": _cjk_str(fonts_out_dir / "NotoSansSC-Variable.woff2"),
+        "serif": _cjk_str(fonts_out_dir / "NotoSerifSC-Regular.woff2"),
+    }
+    (fonts_out_dir / "glyph-manifest.json").write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
     return written
 
 

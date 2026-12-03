@@ -15,7 +15,7 @@ function paramsKey(p) {
 
 export function createFilmStage(host, handlers) {
   const baseline = solveModel(DEFAULTS);
-  const board = createCoralBoard(host, STATES, ACTIONS, handlers);
+  const board = createCoralBoard(host, STATES, ACTIONS, { ...handlers, safeTopRatio: 0.07, safeBottomRatio: 0.16 });
   let lastKey = '';
   let cachedSnapshot = baseline;
   let lastFrame = null;

@@ -193,6 +193,9 @@ export function mountFilmBook(root, spec) {
             <button type="button" class="fb-play" aria-pressed="false">▶ 播放</button>
             <button type="button" class="fb-prev" aria-label="上一幕" title="上一幕">⏮</button>
             <button type="button" class="fb-next" aria-label="下一幕" title="下一幕">⏭</button>
+            <select class="fb-chapter-select" aria-label="切换分幕">
+              ${beats.map((b) => `<option value="${b.id}">${String(b.index + 1).padStart(2, '0')} ${b.shortTitle ?? b.title}</option>`).join('')}
+            </select>
             <select class="fb-speed" aria-label="播放速度">
               <option value="0.5">0.5×</option>
               <option value="1" selected>1×</option>
@@ -238,6 +241,7 @@ export function mountFilmBook(root, spec) {
   const segFills = segEls.map((el) => el.querySelector('.fb-chapter-fill'));
   const chapterBtns = $$('.fb-chapter-btn');
   const playBtn = $('.fb-play');
+  const chapterSelect = $('.fb-chapter-select');
   const speedSel = $('.fb-speed');
   const sfxBtn = $('.fb-sfx');
   const timecodeEl = $('.fb-timecode');
@@ -480,6 +484,7 @@ export function mountFilmBook(root, spec) {
       if (current) chapterBtns[i].setAttribute('aria-current', 'step');
       else chapterBtns[i].removeAttribute('aria-current');
     }
+    if (chapterSelect && chapterSelect.value !== beat.id) chapterSelect.value = beat.id;
     if (followColumn && !skipScroll && !captureMode && targetEl && !collapsed) {
       const colRect = column.getBoundingClientRect();
       const elRect = targetEl.getBoundingClientRect();
@@ -595,6 +600,10 @@ export function mountFilmBook(root, spec) {
       captionEl.textContent = overlay.caption;
     } else {
       captionEl.hidden = true;
+    }
+    const algoPhase = frame?.phase ?? -1;
+    for (const el of column.querySelectorAll('[data-algo-phase]')) {
+      el.classList.toggle('is-active', Number(el.dataset.algoPhase) === algoPhase);
     }
 
     // Procedural SFX edge triggers (only while playing forward, never during capture)
@@ -747,6 +756,27 @@ export function mountFilmBook(root, spec) {
     renderAt(beats[idx].start, { fromUser: true });
   });
   on(speedSel, 'change', (e) => { speed = Number(e.target.value) || 1; });
+  if (chapterSelect) {
+    on(chapterSelect, 'change', () => {
+      const beat = beats.find((b) => b.id === chapterSelect.value);
+      if (!beat) return;
+      clearOverrides(false);
+      renderAt(beat.start + 0.001, { fromUser: true });
+    });
+  }
+  on(window, 'beforeprint', () => {
+    const dataUrl = viewport.querySelector('canvas')?.toDataURL('image/png');
+    if (!dataUrl) return;
+    let img = viewport.querySelector('.fb-print-snapshot');
+    if (!img) {
+      img = document.createElement('img');
+      img.className = 'fb-print-snapshot';
+      img.alt = '活影片舞台快照';
+      viewport.prepend(img);
+    }
+    img.src = dataUrl;
+  });
+  on(window, 'afterprint', () => { viewport.querySelector('.fb-print-snapshot')?.remove(); });
   on(sfxBtn, 'click', () => {
     sfx.setEnabled(!sfx.enabled);
     sfxBtn.setAttribute('aria-pressed', String(sfx.enabled));
@@ -1005,6 +1035,50 @@ export function mountFilmBook(root, spec) {
       katexLib = mod.default;
       lastFormulaKey = '';
       await typesetTree(column, katexLib);
+      if (!disposed) {
+        let dialog = null;
+        const updateScroll = (el) => {
+          const maxScroll = el.scrollWidth - el.clientWidth;
+          el.classList.toggle('has-overflow-left', el.scrollLeft > 2);
+          el.classList.toggle('has-overflow-right', maxScroll - el.scrollLeft > 2);
+          if (el._fbBar) el._fbBar.hidden = maxScroll <= 2;
+        };
+        const ro = new ResizeObserver((entries) => { for (const en of entries) updateScroll(en.target); });
+        signal.addEventListener('abort', () => { ro.disconnect(); dialog?.remove(); }, { once: true });
+        for (const el of column.querySelectorAll('.cb-table, .katex-display')) {
+          if (el.classList.contains('cb-table')) {
+            const bar = document.createElement('div');
+            bar.className = 'cb-table-bar';
+            bar.hidden = true;
+            bar.innerHTML = '<span class="cb-scroll-hint">← 左右滑动查看全部列 →</span><button type="button" class="cb-table-expand">展开全表 ⤢</button>';
+            el._fbBar = bar;
+            el.after(bar);
+            bar.querySelector('.cb-table-expand').addEventListener('click', () => {
+              if (!dialog) {
+                dialog = document.createElement('dialog');
+                dialog.className = 'cb-table-dialog';
+                dialog.addEventListener('click', (ev) => { if (ev.target === dialog) dialog.close(); }, { signal });
+                root.append(dialog);
+              }
+              const clone = el.querySelector('table')?.cloneNode(true);
+              dialog.replaceChildren();
+              const head = document.createElement('div');
+              head.className = 'cb-table-dialog-head';
+              const closeBtn = document.createElement('button');
+              closeBtn.type = 'button';
+              closeBtn.textContent = '关闭 ✕';
+              closeBtn.onclick = () => dialog.close();
+              head.append(closeBtn);
+              dialog.append(head);
+              if (clone) dialog.append(clone);
+              dialog.showModal();
+            }, { signal });
+          }
+          el.addEventListener('scroll', () => updateScroll(el), { passive: true, signal });
+          ro.observe(el);
+          updateScroll(el);
+        }
+      }
       if (document.fonts?.ready) await document.fonts.ready;
     } catch (err) {
       console.warn('KaTeX typeset warning:', err);

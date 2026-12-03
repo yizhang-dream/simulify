@@ -80,7 +80,8 @@ export function createCoralStage(host, options = {}) {
   const {
     spanMin = 6.85, spanAspect = 10.25, home: homeArr = [0, .38, 0],
     offset: offsetArr = [6.6, 7.8, 10.4], gridSize = 13.5, gridDivisions = 20,
-    gridY = -.445, ariaLabel = '立体交互舞台，可拖动旋转或使用视角按钮',
+    gridY = -.445, safeTopRatio = 0, safeBottomRatio = 0,
+    ariaLabel = '立体交互舞台，可拖动旋转或使用视角按钮',
     onOrbitStart = null,
     onNeedFrame = null,
   } = options;
@@ -91,6 +92,7 @@ export function createCoralStage(host, options = {}) {
   host.prepend(canvas);
   const notes = [];
   const noteCache = [];
+  let noteOverflow = null;
   const picks = new Set();
   const wakeListeners = new Set();
   if (onNeedFrame) wakeListeners.add(onNeedFrame);
@@ -233,8 +235,11 @@ export function createCoralStage(host, options = {}) {
   function resize() {
     const w = host.clientWidth, h = host.clientHeight;
     if (!w || !h) return;
-    const aspect = w / h, span = Math.max(spanMin, spanAspect / aspect);
-    camera.top = span / 2; camera.bottom = -span / 2;
+    const aspect = w / h, baseSpan = Math.max(spanMin, spanAspect / aspect);
+    const usable = Math.max(0.55, 1 - safeTopRatio - safeBottomRatio);
+    const span = baseSpan / usable;
+    const shift = ((safeBottomRatio - safeTopRatio) / 2) * span;
+    camera.top = span / 2 - shift; camera.bottom = -span / 2 - shift;
     camera.right = span * aspect / 2; camera.left = -camera.right; camera.updateProjectionMatrix();
     dpr.value = Math.min(devicePixelRatio, 2); renderer.setPixelRatio(dpr.value);
     renderer.setSize(w, h, false);
@@ -272,11 +277,15 @@ export function createCoralStage(host, options = {}) {
     const w = host.clientWidth, h = host.clientHeight, occupied = [];
     if (!w || !h) return;
     let count = 0;
+    const overflowed = [];
     for (const { pos, text, alpha = 1 } of items) {
       if (!pos || !text || alpha <= .001) continue;
       if (pos.isVector3) anchor.copy(pos); else anchor.fromArray(pos);
       anchor.project(camera);
-      if (Math.abs(anchor.z) > 1) continue;
+      if (Math.abs(anchor.z) > 1) {
+        overflowed.push({ text, alpha });
+        continue;
+      }
       let note = notes[count];
       let cache = noteCache[count];
       if (!note) {
@@ -297,29 +306,59 @@ export function createCoralStage(host, options = {}) {
         cache.h = note.offsetHeight;
       }
       const width = cache.w, height = cache.h;
-      const x = width >= w - 10 ? w / 2 : clamp((anchor.x + 1) * w / 2, width / 2 + 5, w - width / 2 - 5);
+      const clampX = raw => width >= w - 10 ? w / 2 : clamp(raw, width / 2 + 5, w - width / 2 - 5);
+      const x0 = clampX((anchor.x + 1) * w / 2);
       const y = clamp((1 - anchor.y) * h / 2, height + 5, h - 6);
-      const nearby = occupied.filter(b => Math.abs(x - b.x) < (width + b.width) / 2 + 4);
-      const candidates = [y, ...nearby.flatMap(b => [b.top - 6, b.bottom + height + 6])];
-      const bottom = candidates.filter(v => v >= height + 5 && v <= h - 6 &&
-        nearby.every(b => v <= b.top - 6 || v - height >= b.bottom + 6))
-        .sort((a, b) => Math.abs(a - y) - Math.abs(b - y))[0];
-      const nextOpacity = String(bottom === undefined ? 0 : alpha);
+      const xCandidates = [...new Set([
+        x0, clampX(x0 + width * 0.62), clampX(x0 - width * 0.62),
+        clampX(x0 + width * 1.12), clampX(x0 - width * 1.12),
+      ])];
+      let best = null;
+      for (const cx of xCandidates) {
+        const nearby = occupied.filter(b => Math.abs(cx - b.x) < (width + b.width) / 2 + 4);
+        const candidates = [y, ...nearby.flatMap(b => [b.top - 6, b.bottom + height + 6])];
+        for (const v of candidates) {
+          if (v < height + 5 || v > h - 6) continue;
+          if (!nearby.every(b => v <= b.top - 6 || v - height >= b.bottom + 6)) continue;
+          const cost = Math.hypot(cx - x0, v - y);
+          if (!best || cost < best.cost) best = { x: cx, bottom: v, cost };
+        }
+      }
+      const nextOpacity = String(!best ? 0 : alpha);
       if (cache.opacity !== nextOpacity) {
         note.style.opacity = nextOpacity;
         cache.opacity = nextOpacity;
       }
-      if (bottom === undefined) continue;
-      const nextLeft = x + 'px', nextTop = bottom + 'px';
+      if (!best) {
+        overflowed.push({ text, alpha });
+        continue;
+      }
+      const nextLeft = best.x + 'px', nextTop = best.bottom + 'px';
       if (cache.left !== nextLeft) { note.style.left = nextLeft; cache.left = nextLeft; }
       if (cache.top !== nextTop) { note.style.top = nextTop; cache.top = nextTop; }
-      occupied.push({ x, width, top: bottom - height, bottom });
+      occupied.push({ x: best.x, width, top: best.bottom - height, bottom: best.bottom });
     }
     for (let i = count; i < notes.length; i++) {
       if (noteCache[i].opacity !== '0') {
         notes[i].style.opacity = '0';
         noteCache[i].opacity = '0';
       }
+    }
+    if (overflowed.length) {
+      if (!noteOverflow) {
+        noteOverflow = document.createElement('div');
+        noteOverflow.className = 'cb-note-overflow';
+        host.append(noteOverflow);
+      }
+      noteOverflow.hidden = false;
+      noteOverflow.replaceChildren(...overflowed.map(item => {
+        const s = document.createElement('span');
+        s.textContent = item.text;
+        s.style.opacity = String(item.alpha);
+        return s;
+      }));
+    } else if (noteOverflow) {
+      noteOverflow.hidden = true;
     }
   }
   function projectNote(pos, text, alpha) { projectNotes([{ pos, text, alpha }]); }
@@ -463,7 +502,7 @@ export function createCoralStage(host, options = {}) {
       }
     });
     assets.forEach(a => a.dispose());
-    renderer.dispose(); canvas.remove(); notes.forEach(note => note.remove());
+    renderer.dispose(); canvas.remove(); notes.forEach(note => note.remove()); noteOverflow?.remove();
     picks.forEach(controller => controller.abort());
   }
   return {
@@ -543,8 +582,10 @@ function pathFor(edge, states, actions) {
   return new JoinedArc(ordinary, new THREE.QuadraticBezierCurve3(fork,control,end), split, split);
 }
 
-export function createCoralBoard(host, states, actions, { onHoverState, onSelectState, onOrbitStart } = {}) {
-  const stage = createCoralStage(host, { ariaLabel: '立体网格，可拖动旋转或使用视角按钮', onOrbitStart });
+export function createCoralBoard(host, states, actions, { onHoverState, onSelectState, onOrbitStart, safeTopRatio = 0, safeBottomRatio = 0 } = {}) {
+  const stage = createCoralStage(host, {
+    ariaLabel: '立体网格，可拖动旋转或使用视角按钮', onOrbitStart, safeTopRatio, safeBottomRatio,
+  });
   const { scene, renderer, solid, line } = stage;
   const box = new THREE.BoxGeometry(), cylinder = new THREE.CylinderGeometry(.5, .5, 1, 32);
   const basic = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, opacity, transparent: true });
@@ -553,6 +594,13 @@ export function createCoralBoard(host, states, actions, { onHoverState, onSelect
   const platform = solid(scene, box, block);
   platform.position.y = -.30; platform.scale.set(6.66, .27, 6.66);
   const ringGeometry = new THREE.RingGeometry(.47, .51, 60);
+  const arrowShape = new THREE.Shape();
+  arrowShape.moveTo(0, .14); arrowShape.lineTo(.09, -.06); arrowShape.lineTo(0, -.01); arrowShape.lineTo(-.09, -.06); arrowShape.closePath();
+  const arrowGeo = new THREE.ShapeGeometry(arrowShape);
+  arrowGeo.rotateX(-Math.PI / 2);
+  const stayGeo = new THREE.RingGeometry(.055, .09, 20);
+  stayGeo.rotateX(-Math.PI / 2);
+  const actionAngles = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
   const tiles = states.map((s, i) => {
     const group = new THREE.Group(); group.position.set(s.x, 0, s.z); scene.add(group);
     const material = stage.material(s.hazard ? 'hazard' : 'paper');
@@ -565,6 +613,20 @@ export function createCoralBoard(host, states, actions, { onHoverState, onSelect
     ring.userData.theme = dark => ring.material.color.set(dark ? paperDark.hatch : coral);
     ring.material.depthWrite = false; ring.renderOrder = 4;
     ring.rotation.x = -Math.PI / 2; group.add(ring);
+    const policyGroup = new THREE.Group();
+    const policyColor = s.hazard ? paper : ink;
+    const policyDark = s.hazard ? paper : '#EFE6D8';
+    const makeGlyph = geo => {
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: policyColor, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+      m.renderOrder = 5;
+      m.userData.theme = dark => m.material.color.set(dark ? policyDark : policyColor);
+      m.visible = false;
+      policyGroup.add(m);
+      return m;
+    };
+    const policyArrows = [makeGlyph(arrowGeo), makeGlyph(arrowGeo)];
+    const policyStay = makeGlyph(stayGeo);
+    group.add(policyGroup);
     // The flag marks the goal independently of the policy's absorbing self-loop.
     const markers = [];
     if (i === states.length - 1) {
@@ -576,7 +638,7 @@ export function createCoralBoard(host, states, actions, { onHoverState, onSelect
       flag.userData.theme = dark => flag.material.color.set(dark ? paperDark.hatch : coral);
       markers.push(pole,flag);
     }
-    return { tile, bar, label, ring, group, markers };
+    return { tile, bar, label, ring, group, markers, policyGroup, policyArrows, policyStay };
   });
   stage.pick(tiles.flatMap(t => [t.tile, t.bar.mesh]), {
     onHover: obj => onHoverState?.(obj?.userData.state ?? -1),
@@ -615,7 +677,7 @@ export function createCoralBoard(host, states, actions, { onHoverState, onSelect
       focusNdc.copy(focusWorld).project(stage.camera);
       stage.camera.getWorldDirection(camForward);
     }
-    tiles.forEach(({ group, tile, bar, label, ring, markers }, i) => {
+    tiles.forEach(({ group, tile, bar, label, ring, markers, policyGroup, policyArrows, policyStay }, i) => {
       const v = data.tiles[i], h = .46 + 1.15 * v.lift, top = h - .16;
       group.position.y = v.dip;
       tile.position.y = h / 2 - .16; tile.scale.set(2.04,h,2.04);
@@ -623,6 +685,27 @@ export function createCoralBoard(host, states, actions, { onHoverState, onSelect
       tile.children[0].material.opacity = v.alpha;
       for (const marker of markers) marker.material.opacity = v.alpha;
       label.position.set(-.42, top + .012, .60); label.material.opacity = v.alpha;
+      policyGroup.position.set(.58, top + .014, .58);
+      policyArrows.forEach(a => { a.visible = false; });
+      policyStay.visible = false;
+      if (Array.isArray(v.policy)) {
+        const dirs = v.policy.filter(p => p.action < 4 && p.prob > .01).slice(0, 2);
+        dirs.forEach((p, idx) => {
+          const m = policyArrows[idx];
+          m.visible = true;
+          m.rotation.y = actionAngles[p.action];
+          const spread = dirs.length > 1 ? .13 : 0;
+          const [dx, dz] = actions[p.action] ?? [0, 0];
+          m.position.set(dx * spread, 0, dz * spread);
+          m.scale.setScalar(.72 + .28 * p.prob);
+          m.material.opacity = v.alpha * .78;
+        });
+        const stay = v.policy.find(p => p.action === 4 && p.prob > .01);
+        if (stay && !dirs.length) {
+          policyStay.visible = true;
+          policyStay.material.opacity = v.alpha * .72;
+        }
+      }
       bar.update(v.mass, v.base, top);
       let barAlpha = v.alpha;
       if (hasFocus && i !== index && v.mass > 0.25) {
@@ -696,6 +779,55 @@ export function createCoralBoard(host, states, actions, { onHoverState, onSelect
 
 // Book specs are trusted authored HTML. Render only delimited text nodes so
 // controls, event targets and the accessible MathML survive later updates.
+export function enhanceScrollables(container, rootHost, signal) {
+  let dialog = null;
+  const update = el => {
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    const left = el.scrollLeft > 2;
+    const right = maxScroll - el.scrollLeft > 2;
+    el.classList.toggle('has-overflow-left', left);
+    el.classList.toggle('has-overflow-right', right);
+    if (el._cbBar) el._cbBar.hidden = maxScroll <= 2;
+  };
+  const ro = new ResizeObserver(entries => { for (const entry of entries) update(entry.target); });
+  signal?.addEventListener('abort', () => { ro.disconnect(); dialog?.remove(); }, { once: true });
+  for (const el of container.querySelectorAll('.cb-table, .katex-display')) {
+    if (el.dataset.scrollEnhanced) continue;
+    el.dataset.scrollEnhanced = '1';
+    if (el.classList.contains('cb-table')) {
+      const bar = document.createElement('div');
+      bar.className = 'cb-table-bar';
+      bar.hidden = true;
+      bar.innerHTML = '<span class="cb-scroll-hint">← 左右滑动查看全部列 →</span><button type="button" class="cb-table-expand">展开全表 ⤢</button>';
+      el._cbBar = bar;
+      el.after(bar);
+      bar.querySelector('.cb-table-expand').addEventListener('click', () => {
+        if (!dialog) {
+          dialog = document.createElement('dialog');
+          dialog.className = 'cb-table-dialog';
+          dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); }, { signal });
+          (rootHost ?? document.body).append(dialog);
+        }
+        const clone = el.querySelector('table')?.cloneNode(true);
+        dialog.replaceChildren();
+        const head = document.createElement('div');
+        head.className = 'cb-table-dialog-head';
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.textContent = '关闭 ✕';
+        closeBtn.onclick = () => dialog.close();
+        head.append(closeBtn);
+        dialog.append(head);
+        if (clone) dialog.append(clone);
+        dialog.showModal();
+      }, { signal });
+    }
+    el.addEventListener('scroll', () => update(el), { passive: true, signal });
+    ro.observe(el);
+    update(el);
+  }
+}
+
 async function typeset(element) {
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
   const nodes = [];
@@ -844,6 +976,21 @@ export function mountCoralBook(root, spec) {
     paneObserver.observe(pane);
   }
   on(document, 'visibilitychange', () => { if (!document.hidden) lastTime = performance.now(); });
+  typesetDone.then(() => { if (!disposed) enhanceScrollables(reader, root, signal); });
+  on(window, 'beforeprint', () => {
+    if (previous) stage.board.draw(previous, performance.now(), true);
+    const dataUrl = pane.querySelector('canvas')?.toDataURL('image/png');
+    if (!dataUrl) return;
+    let img = pane.querySelector('.cb-print-snapshot');
+    if (!img) {
+      img = document.createElement('img');
+      img.className = 'cb-print-snapshot';
+      img.alt = '立体图版快照';
+      pane.prepend(img);
+    }
+    img.src = dataUrl;
+  });
+  on(window, 'afterprint', () => { pane.querySelector('.cb-print-snapshot')?.remove(); });
   function morph(duration = 450) {
     const ms = prefersReducedMotion() ? 0 : duration;
     if (previous && ms > 0) transition = { from:previous, start:performance.now(), duration: ms };
@@ -1334,7 +1481,24 @@ export function mountCoralBook(root, spec) {
       const eq = spec.liveEquation ? spec.liveEquation(next, ghost) : (next.equation ?? '');
       if (formulaLiveEl) {
         formulaLiveEl.hidden = !eq;
-        if (eq) formulaLiveEl.textContent = eq;
+        if (eq) {
+          const parts = eq.split(' ｜ ');
+          if (parts.length > 1) {
+            const mainSpan = document.createElement('span');
+            mainSpan.className = 'cb-eq-main';
+            mainSpan.textContent = parts[0];
+            const deltaSpan = document.createElement('span');
+            deltaSpan.className = 'cb-eq-delta';
+            deltaSpan.textContent = '｜ ' + parts.slice(1).join(' ｜ ');
+            formulaLiveEl.replaceChildren(mainSpan, deltaSpan);
+          } else {
+            formulaLiveEl.textContent = eq;
+          }
+        }
+      }
+      const algoPhase = resting ? -1 : (next.phase ?? -1);
+      for (const el of reader.querySelectorAll('[data-algo-phase]')) {
+        el.classList.toggle('is-active', Number(el.dataset.algoPhase) === algoPhase);
       }
       updateChartHead();
       binding?.time?.(time);

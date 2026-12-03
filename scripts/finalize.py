@@ -204,21 +204,51 @@ INTERACTIVE_ANCHORS = re.compile(
     r"\bdata-(?:state|cell|param|step|jump-beat|mode|trap|predict|sym-state|sym-cell|sym-param|term)\b"
 )
 SECTION_MARKER = re.compile(r"\bdata-section\b|\bid\s*:\s*['\"]")
+SECTION_ID_PATTERN = re.compile(r"\bid\s*:\s*['\"]([^'\"]+)['\"]")
 DEFINITION_MARKER = re.compile(r"\bcb-definition\b")
 CHECKPOINT_MARKER = re.compile(r"\bcheckpoint\s*:\s*\{|\bdata-predict\b")
+COVERAGE_ITEM = re.compile(r"\{\s*kind\s*:\s*['\"][^'\"]+['\"]\s*,\s*label\s*:\s*['\"][^'\"]+['\"]\s*,\s*section\s*:\s*['\"]([^'\"]+)['\"]")
 BEAT_DURATION_CAPTION = re.compile(r"duration\s*:\s*(\d+(?:\.\d+)?)[\s\S]{0,600}?caption\s*:\s*['\"]([^'\"]+)['\"]")
 
 
-def inspect_pedagogy(coral):
-    sources, _, profile, _, _ = coral
-    joined = "\n".join(sources.values())
+def pedagogy_sources(demo, coral):
+    sources = dict(coral[0])
+    pending = list(sources)
+    examples_root = (ROOT / "examples").resolve()
+    while pending:
+        path = pending.pop()
+        for url in MODULE_REF.findall(sources[path]):
+            if not url.startswith("."):
+                continue
+            local = (path.parent / unquote(urlsplit(url).path)).resolve()
+            if local in sources or not local.is_file() or local.suffix not in {".js", ".mjs"}:
+                continue
+            if not (local.is_relative_to(demo) or local.is_relative_to(examples_root)):
+                continue
+            if not IGNORED.isdisjoint(local.parts):
+                continue
+            sources[local] = local.read_text(encoding="utf-8-sig")
+            pending.append(local)
+    return sources
+
+
+def inspect_pedagogy(coral, demo=None):
+    sources_map, _, profile, _, _ = coral
+    if demo is not None:
+        sources_map = pedagogy_sources(demo, coral)
+    joined = "\n".join(sources_map.values())
     sections = len(SECTION_MARKER.findall(joined))
     anchors = len(INTERACTIVE_ANCHORS.findall(joined))
     definitions = len(DEFINITION_MARKER.findall(joined))
     checkpoints = len(CHECKPOINT_MARKER.findall(joined))
+    section_ids = set(SECTION_ID_PATTERN.findall(joined))
+    cov_sections = COVERAGE_ITEM.findall(joined)
     warnings = []
     if anchors == 0:
         warnings.append("零交互锚点：正文未发现 data-state / data-cell / data-param / data-step 等联动控件")
+    missing_cov_sec = sorted({s for s in cov_sections if s not in section_ids})
+    if missing_cov_sec:
+        warnings.append(f"coverage 引用了不存在的节: {', '.join(missing_cov_sec)}")
     max_cps = 0.0
     if profile == "film-book":
         for dur_s, cap in BEAT_DURATION_CAPTION.findall(joined):
@@ -227,11 +257,32 @@ def inspect_pedagogy(coral):
             max_cps = max(max_cps, cps)
             if cps > 12.0:
                 warnings.append(f"字幕过密（{cps:.1f} 字/秒 > 12）：{cap[:24]}…")
+    missing_glyphs = ""
+    manifest_path = (demo / "kit" / "fonts" / "glyph-manifest.json") if demo else None
+    if not manifest_path or not manifest_path.is_file():
+        manifest_path = ROOT / "kit" / "fonts" / "glyph-manifest.json"
+    if manifest_path.is_file():
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            covered = set(manifest.get("sans", "")) & set(manifest.get("serif", ""))
+            if covered:
+                cjk = {ch for ch in joined if 0x4E00 <= ord(ch) <= 0x9FFF}
+                missing_list = sorted(cjk - covered)
+                missing_glyphs = "".join(missing_list)
+                if missing_glyphs:
+                    warnings.append(
+                        f"离线字体子集缺少 {len(missing_glyphs)} 字（{missing_glyphs[:12]}），"
+                        "可运行 setup_vendor.py --fonts-only --subset-cjk 补齐"
+                    )
+        except (OSError, ValueError):
+            pass
     return {
         "sections": sections,
         "interactiveAnchors": anchors,
         "definitions": definitions,
         "checkpoints": checkpoints,
+        "coverageItems": len(cov_sections),
+        "missingGlyphs": missing_glyphs,
         "maxCaptionCps": round(max_cps, 2) if profile == "film-book" else None,
         "warnings": warnings,
     }
@@ -407,7 +458,7 @@ def main():
         start = time.monotonic()
         if name == "lint":
             issues = lint_coral(demo, entry, coral)
-            pedagogy = inspect_pedagogy(coral)
+            pedagogy = inspect_pedagogy(coral, demo)
         elif name == "phys":
             # Browser-only stage factories are exercised by render. Pure exports run here.
             modules = [p for p, src in coral[0].items() if p != entry and PURE.search(source_code(src))]

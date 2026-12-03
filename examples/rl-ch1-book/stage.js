@@ -39,6 +39,7 @@ export function evaluateStep(snapshot, baseline, time, action, selected, ghost) 
     dip: arrival[i] ? -.06 * Math.sin(2 * Math.PI * spring) * (1 - spring) ** 2 * 2 : 0,
     ring: arrival[i] ? Math.sin(Math.PI * clamp((u - .65) / .25)) : 0,
     focus: Number(selected === i),
+    policy: snapshot.policy[i].map((prob, act) => ({ action: act, prob })).filter(x => x.prob > .01),
   }));
   const routes = edges.map(e => ({
     ...e, key: [e.from, e.action, e.to, e.kind].join('-'),
@@ -56,12 +57,16 @@ export function evaluateStep(snapshot, baseline, time, action, selected, ghost) 
     branch.parentKind = parent.kind;
     branch.key += '-' + parent.kind;
   }
-  const end = arrival.indexOf(Math.max(...arrival));
+  const maxArr = Math.max(...arrival);
+  const tied = arrival.reduce((acc, v, i) => (Math.abs(v - maxArr) < 1e-6 ? [...acc, i] : acc), []);
+  const end = tied[0] ?? 0;
   const first = edges[0];
   const note = action && edges.length === 1
     ? ({ boundary: '越界弹回', wall: '撞墙弹回', stay: '原地停留' }[first.kind] || 's' + (action.from + 1) + ' + a' + (action.action + 1) + ' →') + ' s' + (end + 1)
     : action ? edges.map(e => 's' + (e.to + 1) + ' · ' + e.mass.toFixed(2)).join(' ／ ')
-    : 'd' + '₀₁₂₃₄₅₆'[step + 1] + '(s' + (end + 1) + ') = ' + arrival[end].toFixed(2);
+    : tied.length > 1
+      ? 'd' + '₀₁₂₃₄₅₆'[step + 1] + ': ' + tied.map(i => 's' + (i + 1) + '=' + arrival[i].toFixed(2)).join(' · ')
+      : 'd' + '₀₁₂₃₄₅₆'[step + 1] + '(s' + (end + 1) + ') = ' + arrival[end].toFixed(2);
   const focusIdx = selected >= 0 ? selected : end;
   const contrib = [];
   for (const e of edges) {
@@ -71,8 +76,7 @@ export function evaluateStep(snapshot, baseline, time, action, selected, ghost) 
       else contrib.push({ from: e.from, mass: e.mass });
     }
   }
-  const eqTerms = contrib.slice(0, 3).map(c => c.mass.toFixed(2) + '(s' + (c.from + 1) + ')');
-  if (contrib.length > 3) eqTerms.push('…');
+  const eqTerms = contrib.map(c => c.mass.toFixed(2) + '(s' + (c.from + 1) + ')');
   let equation = '';
   if (action) {
     equation = 's' + (action.from + 1) + ' + a' + (action.action + 1) + ' → ' +
