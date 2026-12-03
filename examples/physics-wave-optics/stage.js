@@ -24,6 +24,7 @@ export function createStage(host, handlers = {}) {
     ariaLabel: '波动光学三维实验台，可拖动旋转、缩放、平移或拖拽 3D 剖切面与偏振片',
     onOrbitStart: handlers.onOrbitStart,
   });
+  stage.compass({ mode: 'axes', labels: ['k', 'E', 'B'] });
 
   const { scene, solid, line } = stage;
   let params = { ...DEFAULTS };
@@ -78,7 +79,7 @@ export function createStage(host, handlers = {}) {
   });
   const rayTop = stage.ribbon({ segments: 48, parent: filmGroup, color: '#E05A47', opacity: 0.9, fillOpacity: 0.18 });
   const rayBot = stage.ribbon({ segments: 48, parent: filmGroup, color: '#1C1B19', darkColor: '#C8B9A6', opacity: 0.85, fillOpacity: 0.14 });
-  const ghostRayBot = stage.ribbon({ segments: 48, parent: filmGroup, color: '#F39B80', opacity: 0.65, fillOpacity: 0.12 });
+  const ghostRayBot = stage.ribbon({ segments: 48, parent: filmGroup, color: '#2E6480', darkColor: '#74B5D6', opacity: 0.72, fillOpacity: 0.14 });
 
   // ── Assembly 1 & 2: 3D Continuous Wavefront Surface + Cutaway + Phasor Spiral ──
   const diffGroup = new THREE.Group();
@@ -106,7 +107,8 @@ export function createStage(host, handlers = {}) {
   pickTargets.push(screenWall);
 
   const screenRidge = stage.ribbon({ segments: 96, parent: diffGroup, color: '#E05A47', opacity: 0.95, fillOpacity: 0.34 });
-  const ghostRidge = stage.ribbon({ segments: 96, parent: diffGroup, color: '#1C1B19', darkColor: '#F39B80', opacity: 0.55, fillOpacity: 0.12 });
+  const singleEnvRidge = stage.ribbon({ segments: 96, parent: diffGroup, color: '#2E6480', darkColor: '#74B5D6', opacity: 0.78, fillOpacity: 0.10 });
+  const ghostRidge = stage.ribbon({ segments: 96, parent: diffGroup, color: '#2E6480', darkColor: '#74B5D6', opacity: 0.72, fillOpacity: 0.14 });
   const phasor3D = stage.ribbon({ segments: 48, parent: diffGroup, color: '#E05A47', opacity: 0.92, fillOpacity: 0.24 });
 
   // Draggable 3D handle for waveClip cutaway plane
@@ -153,7 +155,7 @@ export function createStage(host, handlers = {}) {
 
   const eWave = stage.ribbon({ segments: 120, parent: polGroup, color: '#E05A47', opacity: 0.96, fillOpacity: 0.28 });
   const bWave = stage.ribbon({ segments: 120, parent: polGroup, color: '#1C1B19', darkColor: '#C8B9A6', opacity: 0.72, fillOpacity: 0.14 });
-  const eGhost = stage.ribbon({ segments: 120, parent: polGroup, color: '#F39B80', opacity: 0.48, fillOpacity: 0.08 });
+  const eGhost = stage.ribbon({ segments: 120, parent: polGroup, color: '#2E6480', darkColor: '#74B5D6', opacity: 0.65, fillOpacity: 0.12 });
 
   // Draggable 3D handle on P2 ring rim to rotate polarization angle phi directly in 3D
   const polKnob = solid(polGroup, new THREE.SphereGeometry(0.14, 14, 10), accentMat);
@@ -271,10 +273,15 @@ export function createStage(host, handlers = {}) {
         s => [2.28, 0.16, mix(-1.72, 1.72, s)],
         0.95
       );
+      singleEnvRidge.update(
+        s => [2.25, 0.16 + 1.55 * singleSlitIntensity(mix(-0.68, 0.68, s), p.slitWidth), mix(-1.72, 1.72, s)],
+        s => [2.25, 0.16, mix(-1.72, 1.72, s)],
+        isDouble ? 0.78 : 0
+      );
       ghostRidge.update(
-        s => [2.24, 0.16 + 1.55 * baseIntensityFn(s), mix(-1.72, 1.72, s)],
-        s => [2.24, 0.16, mix(-1.72, 1.72, s)],
-        ghostActive ? 0.65 : 0
+        s => [2.22, 0.16 + 1.55 * baseIntensityFn(s), mix(-1.72, 1.72, s)],
+        s => [2.22, 0.16, mix(-1.72, 1.72, s)],
+        ghostActive ? 0.68 : 0
       );
 
       // 3D Complex Phasor Spiral floating above optical axis
@@ -331,8 +338,42 @@ export function createStage(host, handlers = {}) {
 
     stage.render();
     const notes = [{ pos: frame.notePos, text: frame.note, alpha: frame.noteAlpha }];
+    if (step === 0) {
+      notes.push(
+        { pos: [-1.1, 0.85, 0.2], text: '平凸透镜', kind: 'pin' },
+        { pos: [0.0, 0.22, 1.2], text: '空气隙 e(r)', kind: 'pin' },
+        { pos: [1.3, 0.45, 0.4], text: '半波损失 π', kind: 'pin' }
+      );
+    } else if (step === 1) {
+      notes.push(
+        { pos: [-2.2, 1.05, 0], text: `单缝 a=${p.slitWidth.toFixed(2)}`, kind: 'pin' },
+        { pos: [-0.35, 1.85, 0.4], text: '相量螺旋 (Re E, Im E, s)', kind: 'pin' },
+        { pos: [2.42, 1.95, 1.1], text: '远屏 I(θ)', kind: 'pin' }
+      );
+    } else if (step === 2) {
+      notes.push(
+        { pos: [-2.2, 1.05, 0], text: `双缝 d/a=${p.slitRatio.toFixed(1)}`, kind: 'pin' },
+        { pos: [2.28, 1.78, 0], text: 'm=0', kind: 'edge' }
+      );
+      if (frame.missing?.length) {
+        const m1 = frame.missing[0];
+        const sineM = m1 * 0.16 / (p.slitRatio * p.slitWidth);
+        if (sineM <= 0.68) {
+          const zM = (sineM / 0.68) * 1.72;
+          notes.push({ pos: [2.28, 0.35, zM], text: `缺级 m=±${m1}`, kind: 'edge' });
+        }
+      }
+    } else {
+      notes.push(
+        { pos: [-2.0, 2.05, 0], text: 'P₁ (0°)', kind: 'pin' },
+        { pos: [0.0, 2.05, 0], text: `P₂ (${Math.round(p.midAngle)}°)`, kind: 'pin' },
+        { pos: [2.0, 2.05, 0], text: 'P₃ (90°)', kind: 'pin' },
+        { pos: [-0.9, 1.65, 0], text: '电场 E', kind: 'edge' },
+        { pos: [-0.9, 0.95, -0.6], text: '磁场 B', kind: 'edge' }
+      );
+    }
     if (selected >= 0) {
-      const labels = ['s1 薄膜剖切', 's2 单缝波面', 's3 双缝调制', 's4 横波偏振'];
+      const labels = ['薄膜剖切', '单缝波面', '双缝调制', '横波偏振'];
       notes.unshift({ pos: [0, 1.95, 0], text: labels[selected] + ' · ' + frame.readout });
     }
     stage.projectNotes(notes);

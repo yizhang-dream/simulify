@@ -84,7 +84,7 @@ export const BLOCKS = {
     <aside class="cb-definition"><strong>定义 1.2　环境的条件分布</strong>
     \[p(s'\mid s,a)=\Pr(S_{k+1}=s'\mid S_k=s,A_k=a).\]
     <p>每个合法的状态–动作对对应一行分布，满足 \(p(s'\mid s,a)\geq0\) 且 \(\sum_{s'\in\mathcal S}p(s'\mid s,a)=1\)。若存在唯一落点 \(f(s,a)\)，则 \(p(s'\mid s,a)=\mathbf1_{\{s'=f(s,a)\}}\)。</p></aside>
-    <h3>逐格检验转移规则</h3><p>${MODE_SWITCH}　表中列出无风时的落点；有风时同一格列出两个可能落点。悬停预演，点击可重播完整四拍。比较起点向上、中心向右和原地停留的三种轨迹。</p>
+    <h3>逐格检验转移规则</h3><p>${MODE_SWITCH}　表中列出无风时的落点；有风时同一格列出两个可能落点。悬停预演，点击可完整重播一次转移。比较起点向上、中心向右和原地停留的三种轨迹。</p>
     ${renderTable('transition')}`,
 
   windFork: String.raw`<h3>一次选择，两个可能的落点</h3><p>当 \(s_1\) 选择向右，侧风以概率 \(w\) 将落点送到右下方。这里的随机性来自环境，动作已经给定。</p>
@@ -92,7 +92,7 @@ export const BLOCKS = {
     <p>${GUST_SLIDER} <button type="button" class="cb-chip" data-wind>▶ 演一遍风力分叉</button>。可进入模式对 \(s_1,s_2,s_4,s_5\) 的向右动作采用同一规则。</p>
     <aside class="cb-warning"><strong>易错边界 · 侧风与墙体叠加规则</strong>
     <p>若斜向落点是墙，则取消侧风分支；若仅正向落点是墙（如墙体模式下 \(s_5\) 向右遭遇 \(s_6\) 为墙），正向质量 \(1-w\) 弹回原格，侧风质量 \(w\) 仍可到达合法斜向格 \(s_9\)。</p></aside>
-    <aside class="cb-predict" data-predict="wind" data-answer="1"><strong>先猜后演 · 侧风与墙体叠加</strong>
+    <aside class="cb-predict" data-predict="wind" data-answer="1"><strong>思考题 · 侧风与墙体叠加</strong>
     <p>若在墙体模式下从 \(s_5\) 选择向右（\(s_6\) 是墙、右下方 \(s_9\) 可通行），当风力 \(w=0.35\) 时，\(s_5\) 的向右动作会产生哪些落点？</p>
     <div class="cb-predict-opts"><button type="button" data-opt="0">全部弹回 s5</button><button type="button" data-opt="1">0.65 弹回 s5，0.35 落入 s9</button><button type="button" data-opt="2">0.65 进入 s6，0.35 落入 s9</button></div>
     <div class="cb-predict-feedback" hidden></div></aside>
@@ -106,7 +106,7 @@ export const BLOCKS = {
     ${renderTable('policy')}`,
 
   trapCycle: String.raw`<h3>轨迹何时被困住？</h3><p>无风的基线策略让 \(s_2,s_4\) 的质量在第二步汇入 \(s_5\)，随后沿 \(s_5\to s_8\to s_9\) 到达目标。只要把 \(s_5\) 的动作改成向上，就得到<button type="button" class="cb-term" data-term="closedClass">闭合的二周期类</button> \(\{s_2,s_5\}\)。从该类出发的质量永远留在其中。</p>
-    <aside class="cb-predict" data-predict="trap" data-answer="0"><strong>先猜后演 · 循环陷阱</strong>
+    <aside class="cb-predict" data-predict="trap" data-answer="0"><strong>思考题 · 循环陷阱</strong>
     <p>把 \(s_5\) 的动作改为向上（无风 \(w=0\)），六步后目标 \(s_9\) 积累的概率质量是多少？</p>
     <div class="cb-predict-opts"><button type="button" data-opt="0">0.00（完全困死）</button><button type="button" data-opt="1">0.50（一半到达）</button><button type="button" data-opt="2">1.00（延迟到达）</button></div>
     <div class="cb-predict-feedback" hidden></div></aside>
@@ -118,11 +118,11 @@ export const BLOCKS = {
     <aside class="cb-definition"><strong>推导 1.4　占据概率递推</strong><p>记 \(d_k(j)=\Pr(S_k=s_j)\)。按当前状态展开联合概率，然后代入上式：</p>
     \[d_{k+1}(j)=\sum_{i=1}^9 d_k(i)K_{ij}.\]
     \[d_0=(1,0,\ldots,0),\quad d_{k+1}=d_kK,\quad d_k=d_0K^k.\]</aside>
-    <h3>读出每一步的分布</h3><p>${TRAP_BTN}　每行是整数时刻的精确模型值，显示到两位小数（开启鬼影时同步标注与基线之差 Δ）。选中第 \(k\) 行可从该时刻播放下一步；末行回看进入第六步的过程。两步之间，高亮行标记这次转移的起点。</p>
+    <h3>读出每一步的分布</h3><p>${TRAP_BTN}　每行是整数时刻的精确模型值，显示到两位小数（开启对照时同步标注与默认策略之差 Δ）。选中第 \(k\) 行可从该时刻播放下一步；末行回看进入第六步的过程。两步之间，高亮行标记这次转移的起点。</p>
     ${renderTable('distribution')}
     <p><output data-conservation></output></p>
-    <div class="cb-algo" aria-label="四拍概率传播算法">
-      <div class="cb-algo-title">单步四拍因果传播（与右图阶段同步高亮）</div>
+    <div class="cb-algo" aria-label="单步概率传播步骤">
+      <div class="cb-algo-title">单步演化分步说明（与右图阶段同步高亮）</div>
       <div class="cb-algo-line" data-algo-phase="0">准备与画弧：标出出发状态并沿三维曲线绘制转移路径</div>
       <div class="cb-algo-line" data-algo-phase="1">质量离柱与跃迁：按 K_ij 分流载体在空飞行，遇墙/越界反弹</div>
       <div class="cb-algo-line" data-algo-phase="2">落点反馈：载体抵达目标格，触发弹簧回弹与着陆环</div>

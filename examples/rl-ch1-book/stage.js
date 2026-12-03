@@ -81,6 +81,9 @@ export function evaluateStep(snapshot, baseline, time, action, selected, ghost) 
   if (action) {
     equation = 's' + (action.from + 1) + ' + a' + (action.action + 1) + ' → ' +
       edges.map(e => e.mass.toFixed(2) + '(s' + (e.to + 1) + ')').join(' + ');
+  } else if (time === 0 && (!ghost || Math.abs(tiles[focusIdx].mass - tiles[focusIdx].base) <= 0.004)) {
+    const initIdx = selected >= 0 ? selected : 0;
+    equation = '初始分布：d₀(s' + (initIdx + 1) + ') = ' + tiles[initIdx].mass.toFixed(2);
   } else if (eqTerms.length || (ghost && Math.abs(tiles[focusIdx].mass - tiles[focusIdx].base) > 0.004)) {
     const currVal = tiles[focusIdx].mass;
     const rhs = eqTerms.length ? eqTerms.join(' + ') + ' → ' + currVal.toFixed(2) : currVal.toFixed(2);
@@ -90,7 +93,7 @@ export function evaluateStep(snapshot, baseline, time, action, selected, ghost) 
       const diff = currVal - baseVal;
       if (Math.abs(diff) > 0.004) {
         const sign = diff > 0 ? '+' : '−';
-        equation += ' ｜ 基线 ' + baseVal.toFixed(2) + ' · Δ ' + sign + Math.abs(diff).toFixed(2);
+        equation += ' ｜ 对照 ' + baseVal.toFixed(2) + ' · Δ ' + sign + Math.abs(diff).toFixed(2);
       }
     }
   }

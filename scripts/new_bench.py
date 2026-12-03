@@ -173,29 +173,34 @@ BOOK_CONTENT = r"""import { createStage } from './stage.js';
 
 export const book = {
   title: TITLE_JSON,
-  breadcrumb: '第 1 章 · 立体精读',
+  breadcrumb: '第 1 章 · 交互精读',
   source: '初始条件　A = 1，B = 0，C = 0',
   intro: '一份质量从 A 出发，每一步都有一部分向右转移。两步后，为什么中间节点 B 可能比终点 C 积累得更多？',
   createStage,
+  initialPhaseLabel: '00 初始状态',
+  ghostLabel: '显示对照',
+  ghostLegend: '对照参考',
   legend: [
     { key: 'pillar', label: '节点状态' },
-    { key: 'transit', label: '在途传递' },
+    { key: 'transit', label: '转移中' },
   ],
   tickLabels: ['t=0', 't=1', 't=2'],
   sections: [
     {
       id: 'setup', number: '1.1', title: '结构与变量定义', figure: '三节点传递结构',
       guide: '拖动旋转 · 滚轮缩放', time: 0,
+      relation: { kind: 'parallel' },
       html: String.raw`<p>用向量 \(d_k=(d_k(A), d_k(B), d_k(C))\) 表示第 \(k\) 拍三个节点承载的份额。A 和 B 每步把现有份额的比例 r 传给右邻，其余留在原地。C 收下所有到达的份额。</p>
       <p class="cb-chips"><button class="cb-chip" data-state="0">A</button><button class="cb-chip" data-state="1">B</button><button class="cb-chip" data-state="2">C</button></p>
       <aside class="cb-definition"><strong>定义 1.1　单步转移比例</strong>
       \[d_{k+1}(B)=r\,d_k(A)+(1-r)\,d_k(B),\qquad r\in[0.1,1].\]
-      <p>拖动行内滑块 <label class="cb-slider">传递率 r <input data-param="rate" type="range" min="0.1" max="1" step="0.05" value="0.7"><output>0.70</output></label> 并开启右侧 4D 鬼影对比，即可在同一时刻观察与基线 \(r=0.70\) 的分叉。</p></aside>`,
+      <p>拖动行内滑块 <label class="cb-slider">传递率 r <input data-param="rate" type="range" min="0.1" max="1" step="0.05" value="0.7"><output>0.70</output></label> 并开启右侧「显示对照」，即可在同一时刻对照 \(r=0.70\) 时的分布变化。</p></aside>`,
     },
     {
-      id: 'flow', number: '1.2', title: '四拍时间过程与数值核验', figure: '四拍因果展开（画弧→跃迁→回弹→起柱）',
-      guide: '点击表中任意时刻播放四拍过程', time: 1.45,
-      html: String.raw`<p>两步后，恰好移动一次有两种次序：先走后留，或先留后走。因此 \(d_2(B)=2r(1-r)\)，而两次都移动才会到达 C，故 \(d_2(C)=r^2\)。当 \(r=2/3\) 时两者相等。拖回飞行中段，柱中与在途的份额之和始终为 1。</p>
+      id: 'flow', number: '1.2', title: '时间过程与数值核验', figure: '单步转移过程（画弧→跃迁→回弹→起柱）',
+      guide: '点击表中任意时刻播放演化过程', time: 1.45,
+      relation: { kind: 'derives', from: '1.1', carriesOver: '保留三节点结构', adds: '展开两步转移与数值核验' },
+      html: String.raw`<p>两步后，恰好移动一次有两种次序：先走后留，或先留后走。因此 \(d_2(B)=2r(1-r)\)，而两次都移动才会到达 C，故 \(d_2(C)=r^2\)。当 \(r=2/3\) 时两者相等。拖回飞行中段，柱中与转移中的份额之和始终为 1。</p>
       <div class="cb-table" role="region" aria-labelledby="distribution-caption" tabindex="0"><table data-table="distribution"><caption id="distribution-caption">表 1.1　各步分布</caption>
       <thead><tr><th>步数</th><th>A</th><th>B</th><th>C</th></tr></thead>
       <tbody>
@@ -284,7 +289,7 @@ def make_book_html(title, kit, vendor, *, katex=True):
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>{title_html} · Dimensify 立体精读</title>
+  <title>{title_html} · Dimensify</title>
   <link rel="icon" href="data:,">{katex_link}
   <link rel="stylesheet" href="{kit}/coral-book-4d.css">
   <script type="importmap">{imports}</script>
@@ -379,12 +384,12 @@ const HOME_CAM = { target: [0, 0.35, 0], phi: 0.996, theta: 0.583, zoom: 1.0 };
 function beatBlock(id, tag, body) {
   return `<div class="fb-beat-block" data-beat="${id}">
     <div class="fb-beat-bar"><span class="fb-beat-tag">${tag}</span>
-    <button type="button" class="fb-play-beat" data-jump-beat="${id}">▶ 演这一幕</button></div>${body}</div>`;
+    <button type="button" class="fb-play-beat" data-jump-beat="${id}">▶ 播放本段</button></div>${body}</div>`;
 }
 
 export const filmBook = {
   title: TITLE_JSON,
-  breadcrumb: '第 1 章 · 交互活影片',
+  breadcrumb: '第 1 章 · 动态讲解',
   source: '初始条件　A = 1，B = 0，C = 0',
   intro: '一份质量从 A 出发，每一步都有一部分向右转移。按下播放，观察质量如何依次流过 B 与 C。',
   createStage: createFilmStage,
@@ -406,7 +411,7 @@ export const filmBook = {
       },
     },
     {
-      id: 'rate-sweep', section: 'setup', shortTitle: '参数对比', title: '调节传递率 r 与鬼影对照', duration: 6,
+      id: 'rate-sweep', section: 'setup', shortTitle: '参数对比', title: '调节传递率 r 与默认对照', duration: 6,
       direct(p) {
         const r = Number(mix(0.7, 0.35, ramp(p, 0.15, 0.75)).toFixed(2));
         return {
@@ -416,13 +421,13 @@ export const filmBook = {
           camera: { ...HOME_CAM, phi: mix(HOME_CAM.phi, 0.84, ramp(p, 0, 0.5)), zoom: 1.06 },
           overlay: {
             formula: String.raw`d_{k+1}(B)=r\,d_k(A)+(1-r)\,d_k(B),\quad r=${r.toFixed(2)}`,
-            caption: '开启 4D 鬼影对比，可在同一时刻对照 r = 0.70 基线与当前参数分叉',
+            caption: '开启对照参考，可在同一时刻对照 r = 0.70 与当前参数的分布差异',
           },
         };
       },
     },
     {
-      id: 'two-step', section: 'flow', shortTitle: '两步展开', title: '两步转移与四拍因果', duration: 7,
+      id: 'two-step', section: 'flow', shortTitle: '两步展开', title: '两步转移与过程核验', duration: 7,
       direct(p) {
         const t = mix(0, 2, ramp(p, 0.05, 0.95));
         return {
@@ -450,7 +455,7 @@ export const filmBook = {
       ].join(''),
     },
     {
-      id: 'flow', number: '1.2', title: '四拍时间过程与数值核验',
+      id: 'flow', number: '1.2', title: '时间过程与数值核验',
       html: beatBlock('two-step', '幕 03 · 00:11–00:18', String.raw`<p>当 \(r=2/3\) 时，\(d_2(B)=2r(1-r)\) 与 \(d_2(C)=r^2\) 相等。</p>
       <div class="cb-table" role="region" aria-labelledby="distribution-caption" tabindex="0"><table data-table="distribution"><caption id="distribution-caption">表 1.1　各步分布</caption>
       <thead><tr><th>步数</th><th>A</th><th>B</th><th>C</th></tr></thead>

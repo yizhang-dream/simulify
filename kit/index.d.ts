@@ -22,7 +22,7 @@ declare module "*/coral-book-4d.js" {
     zoom?: number;
   }
   type Point = [number, number, number] | Vector3;
-  interface ProjectedNote { pos: Point; text: string; alpha?: number }
+  interface ProjectedNote { pos: Point; text: string; alpha?: number; kind?: 'callout' | 'pin' | 'edge' }
   export const CORAL_PALETTE: Readonly<{
     ink: string;
     coral: string;
@@ -99,6 +99,7 @@ declare module "*/coral-book-4d.js" {
       planeNormal?: [number, number, number]; planePoint?: [number, number, number];
       onStart?(hit: Vector3): void; onDrag?(hit: Vector3, start: Vector3): void; onEnd?(): void;
     }): () => void;
+    compass(opts?: { mode?: 'axes' | 'board'; labels?: string[] }): { setVisible(v: boolean): void; dispose(): void };
     setProjection(mode: 'ortho' | 'perspective'): void;
     getProjection(): 'ortho' | 'perspective';
     measure3D(): { spanX: number; spanY: number; spanZ: number; aspect3D: number; projection: 'ortho' | 'perspective' };
@@ -138,8 +139,13 @@ declare module "*/coral-book-4d.js" {
       guide: string;
       html: string;
       time?: number;
+      timeRange?: [number, number];
       demo?: [number, number];
+      legend?: Array<{ key: string; label: string }>;
+      relation?: { kind: 'parallel' | 'derives'; from?: string; carriesOver?: string; adds?: string };
     }>;
+    sectionForTime?: (t: number) => number;
+    initialPhaseLabel?: string;
     legend?: Array<{ key: string; label: string }>;
     ghostLegend?: string;
     ghostLabel?: string;
@@ -149,6 +155,11 @@ declare module "*/coral-book-4d.js" {
     activeConditions?: (snapshot: any, baseline?: any) => Array<{ label: string; reset?: Record<string, any> }>;
     divergenceStep?: (snapshot: any, baseline?: any) => number | null;
     chart?: (snapshot: any, baseline: any, ghost: boolean) => {
+      title?: string;
+      xAxis?: { label?: string; ticks?: string[] };
+      yAxis?: { label?: string; min?: number; max?: number };
+      scrub?: 'time' | 'none' | { param: string; min: number; max: number; step?: number };
+      markerValue?: number;
       series: Array<{ label: string; values: number[]; baseValues?: number[] | null; color?: string }>;
     } | null;
     glossary?: Record<string, { title: string; body: string; section?: string; sectionNumber?: string }>;

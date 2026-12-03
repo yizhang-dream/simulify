@@ -209,6 +209,7 @@ DEFINITION_MARKER = re.compile(r"\bcb-definition\b")
 CHECKPOINT_MARKER = re.compile(r"\bcheckpoint\s*:\s*\{|\bdata-predict\b")
 COVERAGE_ITEM = re.compile(r"\{\s*kind\s*:\s*['\"][^'\"]+['\"]\s*,\s*label\s*:\s*['\"][^'\"]+['\"]\s*,\s*section\s*:\s*['\"]([^'\"]+)['\"]")
 BEAT_DURATION_CAPTION = re.compile(r"duration\s*:\s*(\d+(?:\.\d+)?)[\s\S]{0,600}?caption\s*:\s*['\"]([^'\"]+)['\"]")
+JARGON_PATTERN = re.compile(r"鬼影|钉为基线|活影片|四拍因果|先猜后演")
 
 
 def pedagogy_sources(demo, coral):
@@ -276,12 +277,18 @@ def inspect_pedagogy(coral, demo=None):
                     )
         except (OSError, ValueError):
             pass
+    jargon_hits = sorted(set(JARGON_PATTERN.findall(joined)))
+    if jargon_hits:
+        warnings.append(f"存在生硬 AI 造词（{', '.join(jargon_hits)}），请替换为自然教材用语")
+    if profile == "coral-book-4d" and not re.search(r"\blegend\s*:", joined):
+        warnings.append("CoralBook 章节未显式声明 legend（图例）")
     return {
         "sections": sections,
         "interactiveAnchors": anchors,
         "definitions": definitions,
         "checkpoints": checkpoints,
         "coverageItems": len(cov_sections),
+        "jargonHits": jargon_hits,
         "missingGlyphs": missing_glyphs,
         "maxCaptionCps": round(max_cps, 2) if profile == "film-book" else None,
         "warnings": warnings,

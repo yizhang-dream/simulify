@@ -118,7 +118,7 @@ export function mountFilmBook(root, spec) {
   const sectionHtml = spec.sections.map((sec) => {
     const firstBeat = beats.find((b) => b.section === sec.id);
     const playSecBtn = firstBeat
-      ? `<button type="button" class="fb-play-beat" data-jump-beat="${firstBeat.id}">▶ 演本节</button>`
+      ? `<button type="button" class="fb-play-beat" data-jump-beat="${firstBeat.id}">▶ 播放本节</button>`
       : '';
     return `<section class="fb-section" data-section="${sec.id}">
       <div class="fb-sec-head">
@@ -130,15 +130,18 @@ export function mountFilmBook(root, spec) {
   }).join('');
 
   const hasCheckpoints = beats.some((b) => Boolean(b.checkpoint));
+  const hasCatalog = Boolean((Array.isArray(spec.coverage) && spec.coverage.length) || (spec.glossary && Object.keys(spec.glossary).length));
   root.innerHTML = `
     <header class="fb-top">
-      <b class="fb-brand"><span class="fb-cube" aria-hidden="true"></span>Dimensify <em>FilmBook</em></b>
+      <b class="fb-brand"><span class="fb-cube" aria-hidden="true"></span>Dimensify <em>动态讲解</em></b>
       <span class="fb-crumb">${spec.breadcrumb ?? ''} · ${spec.title}</span>
       <div class="fb-top-tools">
-        ${hasCheckpoints ? '<button type="button" class="fb-pill-btn fb-quiz-btn" aria-pressed="false" title="在关键反直觉节点暂停，先预测再看演进">先猜后演</button>' : ''}
+        ${hasCheckpoints ? '<button type="button" class="fb-pill-btn fb-quiz-btn" aria-pressed="false" title="在关键节点暂停，先思考再看演进">思考暂停</button>' : ''}
+        <button type="button" class="fb-pill-btn fb-step-btn" aria-pressed="false" title="每段播放结束后自动暂停，留出消化时间">逐段停顿</button>
         <button type="button" class="fb-pill-btn fb-toggle-col" aria-pressed="false" title="收起或展开讲义专栏">☰ 收起专栏</button>
-        <button type="button" class="fb-pill-btn fb-follow-btn" aria-pressed="true" title="播放时自动跟随高亮专栏段落">随影片高亮</button>
-        <button type="button" class="fb-pill-btn fb-aspect-btn" aria-pressed="false" title="在自适应铺满与 16:9 影片画幅间切换">16:9 画框</button>
+        <button type="button" class="fb-pill-btn fb-follow-btn" aria-pressed="true" title="播放时自动跟随高亮专栏段落">跟随播放</button>
+        <button type="button" class="fb-pill-btn fb-aspect-btn" aria-pressed="false" title="在自适应铺满与 16:9 画幅间切换">16:9 画框</button>
+        ${hasCatalog ? '<button type="button" class="fb-pill-btn fb-cov-btn" aria-expanded="false">考点目录</button>' : ''}
         <button type="button" class="fb-theme-btn" aria-label="切换深浅色主题" aria-pressed="false">◐</button>
       </div>
     </header>
@@ -166,7 +169,7 @@ export function mountFilmBook(root, spec) {
                 <span class="fb-beat-phase"></span>
               </div>
               <div class="fb-stage-actions">
-                <button type="button" class="fb-override-pill" hidden>✦ 手动接管中 · ↺ 回到影片</button>
+                <button type="button" class="fb-override-pill" hidden>✦ 手动操作中 · ↺ 回到讲解</button>
                 <div class="fb-cameras" aria-label="视角预设"></div>
               </div>
             </div>
@@ -205,13 +208,14 @@ export function mountFilmBook(root, spec) {
             <button type="button" class="fb-sfx" aria-pressed="false" title="开启轻触感物理音效">🔇 静音</button>
             <output class="fb-timecode">00:00.0 / ${formatClock(totalDuration)}</output>
             <div class="fb-readout">
-              <span class="fb-ghost-badge" hidden><i class="fb-ghost-dot"></i>基线鬼影对照</span>
+              <span class="fb-ghost-badge" hidden><i class="fb-ghost-dot"></i>显示对照参考</span>
               <output class="fb-metrics"></output>
             </div>
           </div>
         </div>
       </section>
     </div>
+    <div class="fb-cov-drawer" hidden></div>
     <div class="fb-popover" role="tooltip" hidden></div>
   `;
 
@@ -232,6 +236,9 @@ export function mountFilmBook(root, spec) {
   const formulaLiveEl = $('.fb-formula-live');
   const checkpointEl = $('.fb-checkpoint');
   const quizBtn = $('.fb-quiz-btn');
+  const stepBtn = $('.fb-step-btn');
+  const covBtn = $('.fb-cov-btn');
+  const covDrawer = $('.fb-cov-drawer');
   const popoverEl = $('.fb-popover');
   const captionEl = $('.fb-caption');
   const scrubber = $('.fb-scrubber-wrap');
@@ -556,12 +563,12 @@ export function mountFilmBook(root, spec) {
     const readoutText = spec.readout
       ? spec.readout(frame, effectiveParams)
       : (Number.isFinite(frame?.deckMass) && Number.isFinite(frame?.airborne)
-          ? `柱中 ${frame.deckMass.toFixed(2)} ＋ 在途 ${frame.airborne.toFixed(2)}`
+          ? `柱中 ${frame.deckMass.toFixed(2)} ＋ 转移中 ${frame.airborne.toFixed(2)}`
           : '');
     metricsEl.textContent = readoutText;
 
     const overlay = overrides.active && overrides.action
-      ? { formula: null, caption: frame?.note ? `手动演练：${frame.note}` : '手动接管模式 · 自由试错或点击右上角回到影片' }
+      ? { formula: null, caption: frame?.note ? `手动演练：${frame.note}` : '手动操作模式 · 自由试错或点击右上角回到讲解' }
       : (directed.overlay ?? {});
     renderFormulaOverlay(overlay.formula ?? '', overlay.live ?? frame?.equation ?? '');
     for (const el of formulaTexEl.querySelectorAll('[data-sym-state]')) {
@@ -571,7 +578,7 @@ export function mountFilmBook(root, spec) {
       setPlaying(false);
       checkpointEl.hidden = false;
       const cp = beat.checkpoint;
-      checkpointEl.innerHTML = `<strong>先猜后演</strong><p>${cp.prompt}</p><div class="fb-cp-opts">${cp.options.map((opt, idx) => `<button type="button" data-cp-opt="${idx}">${opt}</button>`).join('')}</div><div class="fb-cp-fb" hidden></div>`;
+      checkpointEl.innerHTML = `<strong>思考题</strong><p>${cp.prompt}</p><div class="fb-cp-opts">${cp.options.map((opt, idx) => `<button type="button" data-cp-opt="${idx}">${opt}</button>`).join('')}</div><div class="fb-cp-fb" hidden></div>`;
       checkpointEl.onclick = (ev) => {
         const b = ev.target.closest('[data-cp-opt]');
         if (b) {
@@ -771,7 +778,7 @@ export function mountFilmBook(root, spec) {
     if (!img) {
       img = document.createElement('img');
       img.className = 'fb-print-snapshot';
-      img.alt = '活影片舞台快照';
+      img.alt = '三维演示快照';
       viewport.prepend(img);
     }
     img.src = dataUrl;
@@ -784,6 +791,47 @@ export function mountFilmBook(root, spec) {
   });
   on(overridePill, 'click', () => clearOverrides(false));
   on(toggleColBtn, 'click', () => setCollapsed(!collapsed));
+  let stepPause = false;
+  if (stepBtn) {
+    on(stepBtn, 'click', () => {
+      stepPause = !stepPause;
+      stepBtn.setAttribute('aria-pressed', String(stepPause));
+    });
+  }
+  if (covBtn && covDrawer) {
+    const renderCovDrawer = () => {
+      const covItems = spec.coverage ?? [];
+      const glossItems = Object.entries(spec.glossary ?? {});
+      covDrawer.innerHTML = `<div class="fb-cov-head"><strong>考点与术语目录</strong>
+        <button type="button" class="fb-cov-close" aria-label="关闭目录">✕</button></div>
+        <div class="fb-cov-body">
+          ${covItems.map(it => `<button type="button" class="fb-cov-item" data-cov-sec="${it.section}"><em>${it.kind}</em><span>${it.label}</span></button>`).join('')}
+          ${glossItems.map(([, entry]) => `<button type="button" class="fb-cov-gloss" data-cov-sec="${entry.section ?? ''}"><strong>${entry.title}</strong><span>${entry.body}</span></button>`).join('')}
+        </div>`;
+      covDrawer.querySelector('.fb-cov-close').onclick = () => { covDrawer.hidden = true; covBtn.setAttribute('aria-expanded', 'false'); };
+      for (const btn of covDrawer.querySelectorAll('[data-cov-sec]')) {
+        btn.onclick = () => {
+          const b = beats.find(x => x.section === btn.dataset.covSec);
+          if (b) { clearOverrides(false); renderAt(b.start + 0.001, { fromUser: true }); }
+          covDrawer.hidden = true;
+          covBtn.setAttribute('aria-expanded', 'false');
+        };
+      }
+    };
+    on(covBtn, 'click', (e) => {
+      e.stopPropagation();
+      const willOpen = covDrawer.hidden;
+      covDrawer.hidden = !willOpen;
+      covBtn.setAttribute('aria-expanded', String(willOpen));
+      if (willOpen) renderCovDrawer();
+    });
+    on(document, 'click', (e) => {
+      if (!covDrawer.hidden && !e.target.closest('.fb-cov-drawer, .fb-cov-btn')) {
+        covDrawer.hidden = true;
+        covBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
   if (quizBtn) {
     on(quizBtn, 'click', () => {
       quizMode = !quizMode;
@@ -1010,7 +1058,11 @@ export function mountFilmBook(root, spec) {
     let idleDrew = false;
     if (playing) {
       const nextT = time + dt * speed;
-      if (nextT >= totalDuration) {
+      const curBeat = beats[activeBeatIndex];
+      if (stepPause && curBeat && time < curBeat.end - 1e-4 && nextT >= curBeat.end - 1e-4) {
+        renderAt(curBeat.end - 1e-4, { fromUser: false });
+        setPlaying(false);
+      } else if (nextT >= totalDuration) {
         renderAt(totalDuration, { fromUser: false });
         setPlaying(false);
       } else {

@@ -229,6 +229,26 @@ print('OK')
   near(optics.malusThreePolarizers(0).afterP3, 0);
   near(optics.malusThreePolarizers(90).afterP3, 0);
   near(optics.malusThreePolarizers(30).afterP3, 3 / 32);
+
+  // Jargon-free, explicit legend/relation, and RL t=0 equation regression checks
+  const jargonRe = /鬼影|钉为基线|活影片|四拍因果|先猜后演/;
+  for (const rel of [
+    'kit/coral-book-4d.js', 'kit/film-book.js',
+    'examples/physics-wave-optics/book.js', 'examples/physics-wave-optics/stage.js',
+    'examples/rl-ch1-book/book.js', 'examples/rl-ch1-book/content.js', 'examples/rl-ch1-book/stage.js',
+    'examples/rl-ch1-filmbook/book.js',
+  ]) {
+    const txt = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    assert.ok(!jargonRe.test(txt), `unexpected AI jargon in ${rel}`);
+  }
+  const { book: opticsBook } = await import('../examples/physics-wave-optics/book.js');
+  assert.ok(typeof opticsBook.sectionForTime === 'function');
+  assert.equal(opticsBook.sectionForTime(3.2), 3);
+  assert.ok(opticsBook.sections.every(s => Array.isArray(s.legend) && s.legend.length > 0 && s.relation?.kind));
+  assert.ok(Array.isArray(book.legend) && book.legend.length > 0);
+  assert.ok(book.sections.every(s => s.relation?.kind));
+  const rlInit = solve(DEFAULTS, 0);
+  assert.ok(!rlInit.equation.includes('→ 0.00'), `t=0 equation should not say -> 0.00: ${rlInit.equation}`);
   console.log('[OK] FilmBook beat choreography, physics-wave-optics Lecture 24 model, pedagogy lint and finalize pruning');
 } finally {
   fs.rmSync(benchRoot, { recursive: true, force: true });

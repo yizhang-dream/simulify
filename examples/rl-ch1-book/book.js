@@ -7,6 +7,14 @@ export const book = {
   source: '赵世钰《强化学习的数学原理》 · 网格世界交互精读',
   intro: '从一个格子出发，六步以后会在哪里？把每一步的选择与落点拆开，就能算出整个网格上的概率分布。',
   createStage,
+  initialPhaseLabel: '00 初始分布',
+  ghostLabel: '显示对照',
+  ghostLegend: '对照参考',
+  legend: [
+    { key: 'pillar', label: '概率柱' },
+    { key: 'transit', label: '转移中' },
+    { key: 'hazard', label: '禁区' },
+  ],
   glossary: GLOSSARY,
   coverage: COVERAGE,
   presets: [
@@ -47,6 +55,10 @@ export const book = {
   },
   chart(snap, baseSnap, ghost) {
     return {
+      title: '关键状态概率演化',
+      xAxis: { label: '步数 k（拖动曲线定位时刻）', ticks: ['0', '1', '2', '3', '4', '5', '6'] },
+      yAxis: { min: 0, max: 1 },
+      scrub: 'time',
       series: [
         {
           label: 's9 目标',
@@ -65,12 +77,16 @@ export const book = {
   },
   sections: [
     { id: 'states', number: '1.1', title: '状态空间与环境语义', figure: '网格世界与状态空间', guide: '拖动旋转 · 滚轮缩放', time: 0,
+      relation: { kind: 'parallel' },
       html: BLOCKS.stateSpace + BLOCKS.forbiddenWall },
     { id: 'actions', number: '1.2', title: '动作空间与状态转移', figure: '一次动作的条件落点', guide: '选取表 1.1 的任意动作', demo: [1, 2],
+      relation: { kind: 'derives', from: '1.1', carriesOver: '保留九格状态与禁区', adds: '引入动作集合与条件转移' },
       html: BLOCKS.boundaryBounce + BLOCKS.windFork },
     { id: 'policy', number: '1.3', title: '策略、随机选择与循环陷阱', figure: '策略决定的概率分流', guide: '调节 p 以比较两条分支', time: .45,
+      relation: { kind: 'derives', from: '1.2', carriesOver: '保留环境转移规则', adds: '叠加策略权重 π(a|s)' },
       html: BLOCKS.policySplit + BLOCKS.trapCycle },
     { id: 'chain', number: '1.4', title: '策略诱导的链与六步分布', figure: '马尔可夫链的分布演化', guide: '选择表中步数以播放一次转移', time: 2,
+      relation: { kind: 'derives', from: '1.3', carriesOver: '合成转移矩阵 K', adds: '递推六步概率分布' },
       html: BLOCKS.markovChain },
   ],
   bind(reader, api) {
@@ -117,21 +133,26 @@ export const book = {
         const fb = predBox.querySelector('.cb-predict-feedback');
         fb.hidden = false;
         fb.className = 'cb-predict-feedback ' + (ok ? 'is-ok' : '');
-        if (predBox.dataset.predict === 'wind') {
-          fb.textContent = ok
-            ? '✓ 预判准确：正向落点 s6 是墙，0.65 弹回 s5；斜向 s9 合法，0.35 仍可落入 s9。已为你演示！'
-            : '↺ 对照右图实测：正向撞墙弹回 s5（0.65），但斜向 s9 不是墙，侧风仍以 0.35 送达 s9。';
-          api.setParams({ forbiddenMode: 'wall', windProb: 0.35 });
-          api.setGhost(true);
-          api.demoAction(5, 2);
-        } else {
-          fb.textContent = ok
-            ? '✓ 预判准确：无风时 s2 与 s4 在第 2 步全部汇入 s5，随后锁死在 {s2, s5} 二周期闭类中。'
-            : '↺ 对照右图实测：鬼影基线第 4 步到达 s9，但当前质量永久困在 {s2, s5} 内循环，d_k(s9) 恒为 0。';
-          api.setParams({ trapCycle: true, windProb: 0, forbiddenMode: 'accessible' });
-          api.setGhost(true);
-          api.goToStep(3);
-        }
+        const isWind = predBox.dataset.predict === 'wind';
+        const msg = isWind
+          ? (ok
+              ? '✓ 预判准确：正向落点 s6 是墙，0.65 弹回 s5；斜向 s9 合法，0.35 仍可落入 s9。'
+              : '↺ 解析：正向撞墙弹回 s5（0.65），但斜向 s9 不是墙，侧风仍以 0.35 送达 s9。')
+          : (ok
+              ? '✓ 预判准确：无风时 s2 与 s4 在第 2 步全部汇入 s5，随后锁死在 {s2, s5} 二周期闭类中。'
+              : '↺ 解析：默认策略第 4 步到达 s9，但此处质量永久困在 {s2, s5} 内循环，d_k(s9) 恒为 0。');
+        fb.innerHTML = `${msg} <button type="button" class="cb-predict-verify">▶ 在右图验证</button>`;
+        fb.querySelector('.cb-predict-verify').onclick = () => {
+          if (isWind) {
+            api.setParams({ forbiddenMode: 'wall', windProb: 0.35 });
+            api.setGhost(true);
+            api.demoAction(5, 2);
+          } else {
+            api.setParams({ trapCycle: true, windProb: 0, forbiddenMode: 'accessible' });
+            api.setGhost(true);
+            api.goToStep(3);
+          }
+        };
         return;
       }
       if (b?.hasAttribute('data-state') || b?.hasAttribute('data-cell')) inspect(b, true);

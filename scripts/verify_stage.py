@@ -187,7 +187,31 @@ def check_coral(page, shot, primary, dpr, errors):
         first = pixels()
         metrics['print'] = coral_print_pixels(first, dpr)
         require(metrics['print']['passed'], 'paper / ink / diagonal coral hatch')
-        require(page.locator('.cb-phase').inner_text() == '00 初始分布', 'initial badge')
+        require(page.locator('.cb-phase').inner_text() in ('00 初始分布', '00 初始状态'), 'initial badge')
+        ux = page.evaluate("""() => {
+          const btns = [...document.querySelectorAll('.cb-buttons button')].filter(b => b.offsetParent !== null);
+          const maxBtnH = btns.reduce((m, b) => Math.max(m, b.getBoundingClientRect().height), 0);
+          const cam = document.querySelector('.cb-cameras');
+          const camR = cam && cam.offsetParent !== null ? cam.getBoundingClientRect() : null;
+          let noteOverlap = false;
+          if (camR) {
+            for (const n of document.querySelectorAll('.cb-note')) {
+              if (Number(getComputedStyle(n).opacity) <= 0.05) continue;
+              const nr = n.getBoundingClientRect();
+              if (nr.width && nr.height && nr.left < camR.right && nr.right > camR.left && nr.top < camR.bottom && nr.bottom > camR.top) {
+                noteOverlap = true;
+              }
+            }
+          }
+          return { maxBtnH, noteOverlap };
+        }""")
+        metrics['ux'] = ux
+        require(ux['maxBtnH'] <= 46, 'button vertical wrapping')
+        require(not ux['noteOverlap'], 'note overlaps camera bar')
+        if primary and page.locator('.cb-cov-btn').count():
+            page.locator('.cb-cov-btn').click()
+            require(page.locator('.cb-cov-drawer').is_visible(), 'coverage drawer opens')
+            page.locator('.cb-cov-close').click()
         # A tap or click must pick geometry and update the authored state chip.
         chips = page.locator('.cb-reader [data-state]')
         if chips.count() and (primary or width <= 390):

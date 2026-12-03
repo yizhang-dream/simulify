@@ -132,8 +132,8 @@ export function createCoralStage(host, options = {}) {
   const edgeCache = new WeakMap();
   const materials = new Set();
   const line = new THREE.LineBasicMaterial({ color: ink, transparent: true });
-  const ghostFill = new THREE.MeshBasicMaterial({ color: coral, opacity: .22, transparent: true, depthWrite: false });
-  const ghostEdge = new THREE.LineBasicMaterial({ color: coral, transparent: true, opacity: .65 });
+  const ghostFill = new THREE.MeshBasicMaterial({ color: '#2E6480', opacity: .20, transparent: true, depthWrite: false });
+  const ghostEdge = new THREE.LineBasicMaterial({ color: '#2E6480', transparent: true, opacity: .72 });
   const grid = new THREE.GridHelper(gridSize, gridDivisions, '#978e80', '#a69a89');
   grid.position.y = gridY; grid.material.transparent = true; grid.material.opacity = .19;
   scene.add(grid);
@@ -327,9 +327,21 @@ export function createCoralStage(host, options = {}) {
   function projectNotes(items) {
     const w = host.clientWidth, h = host.clientHeight, occupied = [];
     if (!w || !h) return;
+    const hostRect = host.getBoundingClientRect();
+    for (const sel of ['.cb-cameras', '.cb-guide', '.cb-compass']) {
+      const el = host.querySelector(sel);
+      if (!el || el.hidden || el.offsetParent === null) continue;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const left = r.left - hostRect.left - 6;
+      const right = r.right - hostRect.left + 6;
+      const top = r.top - hostRect.top - 6;
+      const bottom = r.bottom - hostRect.top + 6;
+      occupied.push({ x: (left + right) / 2, width: right - left, top, bottom });
+    }
     let count = 0;
     const overflowed = [];
-    for (const { pos, text, alpha = 1 } of items) {
+    for (const { pos, text, alpha = 1, kind = 'callout' } of items) {
       if (!pos || !text || alpha <= .001) continue;
       if (pos.isVector3) anchor.copy(pos); else anchor.fromArray(pos);
       anchor.project(camera);
@@ -344,10 +356,15 @@ export function createCoralStage(host, options = {}) {
         note.className = 'cb-note';
         host.append(note);
         notes.push(note);
-        cache = { text: '', w: 0, h: 0, left: '', top: '', opacity: '' };
+        cache = { text: '', kind: '', w: 0, h: 0, left: '', top: '', opacity: '' };
         noteCache.push(cache);
       }
       count++;
+      if (cache.kind !== kind) {
+        note.className = kind === 'pin' ? 'cb-note is-pin' : kind === 'edge' ? 'cb-note is-edge' : 'cb-note';
+        cache.kind = kind;
+        cache.w = 0;
+      }
       if (cache.text !== text || !cache.w) {
         if (cache.text !== text) {
           note.textContent = text;
@@ -668,6 +685,21 @@ export function createCoralStage(host, options = {}) {
     const dragPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(vec(...planeNormal).normalize(), vec(...planePoint));
     const hitVec = vec(0, 0, 0), startVec = vec(0, 0, 0);
     let activeId = null;
+    if (mesh.geometry) {
+      if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+      const r = mesh.geometry.boundingSphere?.radius ?? 0.14;
+      const hitProxy = new THREE.Mesh(
+        new THREE.SphereGeometry(r * 2.2, 10, 8),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+      );
+      mesh.add(hitProxy);
+      const ringGeo = new THREE.RingGeometry(r * 1.28, r * 1.56, 24);
+      const ringMat = new THREE.MeshBasicMaterial({ color: ink, side: THREE.DoubleSide, transparent: true, opacity: 0.72, depthWrite: false });
+      ringMat.userData.theme = dark => ringMat.color.set(dark ? '#FAF6EE' : ink);
+      const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+      ringMesh.rotation.x = -Math.PI / 2;
+      mesh.add(ringMesh);
+    }
     const projectToPlane = e => {
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return null;
@@ -679,14 +711,17 @@ export function createCoralStage(host, options = {}) {
       for (let o = obj; o; o = o.parent) if (!o.visible) return false;
       return true;
     };
-    const onDown = e => {
-      if (e.button !== 0 || !isVisible(mesh)) return;
+    const hitsHandle = e => {
+      if (!isVisible(mesh)) return false;
       const rect = canvas.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
+      if (!rect.width || !rect.height) return false;
       pt.set(2 * (e.clientX - rect.left) / rect.width - 1, 1 - 2 * (e.clientY - rect.top) / rect.height);
       scene.updateMatrixWorld();
       ray.setFromCamera(pt, camera);
-      if (!ray.intersectObject(mesh, true).length) return;
+      return ray.intersectObject(mesh, true).length > 0;
+    };
+    const onDown = e => {
+      if (e.button !== 0 || !hitsHandle(e)) return;
       const hit = projectToPlane(e);
       if (!hit) return;
       activeId = e.pointerId;
@@ -699,7 +734,13 @@ export function createCoralStage(host, options = {}) {
       notifyWake();
     };
     const onMove = e => {
-      if (activeId !== e.pointerId) return;
+      if (activeId !== e.pointerId) {
+        if (activeId === null && !e.buttons && e.pointerType !== 'touch') {
+          if (hitsHandle(e)) canvas.style.cursor = 'grab';
+          else if (canvas.style.cursor === 'grab') canvas.style.cursor = '';
+        }
+        return;
+      }
       const hit = projectToPlane(e);
       if (hit) {
         onDrag?.(hit, startVec);
@@ -750,12 +791,69 @@ export function createCoralStage(host, options = {}) {
       projection: projMode,
     };
   }
-  function render() { renderer.render(scene, camera); }
+  let compassEl = null, compassCfg = null;
+  const invCamQuat = new THREE.Quaternion(), axisVec = vec(0, 0, 0);
+  function updateCompass() {
+    if (!compassEl || !compassCfg) return;
+    invCamQuat.copy(camera.quaternion).invert();
+    const cx = 28, cy = 28, r = 15;
+    const dirs = compassCfg.mode === 'board'
+      ? [
+          { v: [0, 0, -1], label: compassCfg.labels[0] ?? '上', cls: 'is-accent' },
+          { v: [1, 0, 0], label: compassCfg.labels[1] ?? '右', cls: '' },
+          { v: [0, 0, 1], label: compassCfg.labels[2] ?? '下', cls: '' },
+          { v: [-1, 0, 0], label: compassCfg.labels[3] ?? '左', cls: '' },
+        ]
+      : [
+          { v: [1, 0, 0], label: compassCfg.labels[0] ?? 'x', cls: 'is-accent' },
+          { v: [0, 1, 0], label: compassCfg.labels[1] ?? 'y', cls: '' },
+          { v: [0, 0, 1], label: compassCfg.labels[2] ?? 'z', cls: '' },
+        ];
+    const svg = compassEl.firstElementChild;
+    svg.replaceChildren();
+    const ns = 'http://www.w3.org/2000/svg';
+    const circle = document.createElementNS(ns, 'circle');
+    circle.setAttribute('cx', cx); circle.setAttribute('cy', cy); circle.setAttribute('r', '2');
+    circle.setAttribute('class', 'cb-compass-origin');
+    svg.append(circle);
+    for (const d of dirs) {
+      axisVec.set(...d.v).applyQuaternion(invCamQuat);
+      const ex = cx + axisVec.x * r, ey = cy - axisVec.y * r;
+      const lineEl = document.createElementNS(ns, 'line');
+      lineEl.setAttribute('x1', cx); lineEl.setAttribute('y1', cy);
+      lineEl.setAttribute('x2', ex.toFixed(1)); lineEl.setAttribute('y2', ey.toFixed(1));
+      lineEl.setAttribute('class', 'cb-compass-arm ' + d.cls);
+      const txt = document.createElementNS(ns, 'text');
+      const tx = cx + axisVec.x * (r + 8), ty = cy - axisVec.y * (r + 8);
+      txt.setAttribute('x', tx.toFixed(1)); txt.setAttribute('y', (ty + 3).toFixed(1));
+      txt.setAttribute('text-anchor', 'middle');
+      txt.setAttribute('class', 'cb-compass-label ' + d.cls);
+      txt.textContent = d.label;
+      svg.append(lineEl, txt);
+    }
+  }
+  function compass(opts = {}) {
+    compassCfg = { mode: opts.mode === 'board' ? 'board' : 'axes', labels: opts.labels ?? [] };
+    if (!compassEl) {
+      compassEl = document.createElement('div');
+      compassEl.className = 'cb-compass';
+      compassEl.setAttribute('aria-hidden', 'true');
+      compassEl.innerHTML = '<svg viewBox="0 0 56 56" width="56" height="56"></svg>';
+      host.append(compassEl);
+    }
+    compassEl.hidden = false;
+    updateCompass();
+    return {
+      setVisible(v) { if (compassEl) compassEl.hidden = !v; },
+      dispose() { compassEl?.remove(); compassEl = null; compassCfg = null; },
+    };
+  }
+  function render() { renderer.render(scene, camera); updateCompass(); }
   function theme(dark) {
     scene.userData.dark = dark;
     grid.material.opacity = dark ? .33 : .19;
     line.color.set(dark ? '#C8B9A6' : ink);
-    ghostEdge.color.set(dark ? '#F39B80' : coral);
+    ghostEdge.color.set(dark ? '#74B5D6' : '#2E6480');
     ghostFill.color.copy(ghostEdge.color);
     for (const mat of materials) mat.userData.theme(dark);
     scene.traverse(obj => obj.userData.theme?.(dark));
@@ -774,12 +872,12 @@ export function createCoralStage(host, options = {}) {
       }
     });
     assets.forEach(a => a.dispose());
-    renderer.dispose(); canvas.remove(); notes.forEach(note => note.remove()); noteOverflow?.remove();
+    renderer.dispose(); canvas.remove(); notes.forEach(note => note.remove()); noteOverflow?.remove(); compassEl?.remove();
     picks.forEach(controller => controller.abort());
   }
   return {
     get scene() { return scene; }, get camera() { return camera; }, renderer, canvas, orbit, dpr, line, ghostFill, ghostEdge, grid,
-    material, arc, carrier, bar, surface, ribbon, clipPlane, dragHandle, pick, projectNotes,
+    material, arc, carrier, bar, surface, ribbon, clipPlane, dragHandle, compass, pick, projectNotes,
     solid, dropShadow, view, focusOn, setCamera, getCamera, setProjection, getProjection, measure3D, allowPerspective,
     stepCamera, projectNote, render, theme, dispose,
     onNeedFrame: onNeedFrameSubscribe,
@@ -881,6 +979,7 @@ export function createCoralBoard(host, states, actions, { onHoverState, onSelect
   const stage = createCoralStage(host, {
     ariaLabel: '立体网格，可拖动旋转或使用视角按钮', onOrbitStart, safeTopRatio, safeBottomRatio,
   });
+  stage.compass({ mode: 'board', labels: ['上', '右', '下', '左'] });
   const { scene, renderer, solid, line } = stage;
   const box = new THREE.BoxGeometry(), cylinder = new THREE.CylinderGeometry(.5, .5, 1, 32);
   const basic = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, opacity, transparent: true });
@@ -1023,6 +1122,8 @@ export function createCoralBoard(host, states, actions, { onHoverState, onSelect
     for (const [key, r] of routes) {
       if (!live.has(key)) for (const mesh of [r.arc.tube, r.arc.tip, r.carrier.mesh, r.carrier.shadow, r.frame]) mesh.visible = false;
     }
+    const notes = [];
+    const edgeNotes = [];
     for (const e of data.routes) {
       const { curve, lengths, totalLength, arc, carrier, frame } = route(e);
       const source = data.tiles[e.from], destination = data.tiles[e.to];
@@ -1038,22 +1139,25 @@ export function createCoralBoard(host, states, actions, { onHoverState, onSelect
       position.y += mix(sourceLift, destLift, distance) + .245 * size;
       carrier.update(position, size, .30 + mix(floorLift(source), floorLift(destination), distance));
       frame.visible = e.impact > .001; frame.material.opacity = e.impact;
+      if (e.flight >= 0.22 && e.flight <= 0.78 && e.load >= 0.05 && e.opacity > 0.25 && edgeNotes.length < 3) {
+        edgeNotes.push({ pos: [position.x, position.y + 0.34, position.z], text: e.load.toFixed(2), kind: 'edge', alpha: e.opacity });
+      }
     }
     stage.render();
     const tile = states[data.end];
-    const notes = [];
     if (index >= 0) {
       const s = states[index], v = data.tiles[index];
       const fmt = n => String(Number(n.toPrecision(6)));
       const diff = v.mass - v.base;
       const sign = diff > 1e-9 ? '+' : diff < -1e-9 ? '−' : '';
       const text = data.ghostActive
-        ? 's' + s.id + ' · ' + fmt(v.mass) + '（基线 ' + fmt(v.base) + '，Δ ' + sign + fmt(Math.abs(diff)) + '）'
+        ? 's' + s.id + ' · ' + fmt(v.mass) + '（对照 ' + fmt(v.base) + '，Δ ' + sign + fmt(Math.abs(diff)) + '）'
         : 's' + s.id + ' · 柱中概率 ' + String(Number(v.mass.toPrecision(15)));
       notes.push({ pos: [s.x+.12, .59+v.dip+1.15*v.lift+1.72*v.mass, s.z-.26], text });
     }
     notes.push({ pos: [tile.x+.12, .88 + 1.72*data.tiles[data.end].mass + 1.15*data.tiles[data.end].lift, tile.z-.26],
       text: data.note, alpha: data.noteAlpha });
+    notes.push(...edgeNotes);
     stage.projectNotes(notes);
     return true;
   }
@@ -1170,52 +1274,68 @@ function blendFrame(a, b, f) {
 
 export function mountCoralBook(root, spec) {
   root.classList.add('cb');
-  const legendItems = spec.legend ?? [
-    { key: 'pillar', label: '概率柱' },
-    { key: 'transit', label: '在途质量' },
-    { key: 'hazard', label: '禁区' },
-  ];
-  const ghostLegend = spec.ghostLegend ?? '基线';
-  const ghostLabel = spec.ghostLabel ?? '4D 鬼影对比';
+  const defaultLegend = Array.isArray(spec.legend) ? spec.legend : [];
+  const ghostLegend = spec.ghostLegend ?? '对照参考';
+  const ghostLabel = spec.ghostLabel ?? '显示对照';
+  const initialPhaseLabel = spec.initialPhaseLabel ?? '00 初始状态';
+  const hasCatalog = Boolean((Array.isArray(spec.coverage) && spec.coverage.length) || (spec.glossary && Object.keys(spec.glossary).length));
   const chaptersHtml = Array.isArray(spec.chapters) && spec.chapters.length > 1
     ? `<select class="cb-chapters" aria-label="切换章节">${spec.chapters.map(c =>
         `<option value="${c.href}"${c.active ? ' selected' : ''}>${c.title}</option>`).join('')}</select>`
     : `<span class="cb-breadcrumb">${spec.breadcrumb}</span>`;
-  root.innerHTML = `<header class="cb-top"><b class="cb-brand"><span class="cb-cube" aria-hidden="true">⬢</span> Dimensify <em>· 立体精读</em></b>
+  root.innerHTML = `<header class="cb-top"><b class="cb-brand"><span class="cb-cube" aria-hidden="true">⬢</span> Dimensify</b>
     ${chaptersHtml}<nav aria-label="章节跳转"></nav>
-    <label class="cb-follow"><input type="checkbox" checked>随阅读联动</label>
+    <button type="button" class="cb-resume-follow" hidden title="恢复随正文滚动同步">恢复跟随</button>
+    <label class="cb-follow"><input type="checkbox" checked>跟随阅读</label>
+    ${hasCatalog ? '<button type="button" class="cb-cov-btn" aria-expanded="false">考点目录</button>' : ''}
     <button class="cb-theme" aria-label="切换深色主题" aria-pressed="false">◐</button></header>
     <div class="cb-layout"><article class="cb-reader" tabindex="0" aria-label="章节正文"><div class="cb-pages">
       <header class="cb-cover"><div class="cb-kicker">${spec.breadcrumb}</div><h1></h1>
       <p>${spec.intro}</p><small>${spec.source}</small></header>
       ${spec.sections.map(s => `<section data-section="${s.id}"><div class="cb-kicker">§ ${s.number}</div>
         <h2>${s.title}</h2>${s.html}</section>`).join('')}</div></article>
-    <aside class="cb-stage" aria-label="交互立体图版"><header class="cb-stagehead"><div>
-    <div class="cb-kicker cb-figure"></div><h2></h2></div><strong class="cb-phase"></strong></header>
+    <aside class="cb-stage" aria-label="三维交互图版"><header class="cb-stagehead"><div>
+    <div class="cb-kicker cb-figure"></div><h2></h2><div class="cb-bridge" hidden></div></div>
+    <div class="cb-stagehead-actions"><strong class="cb-phase"></strong><button type="button" class="cb-stage-size" aria-label="切换图版高度">收起</button></div></header>
     <div class="cb-conditions" hidden></div>
     <div class="cb-viewport"><div class="cb-cameras" aria-label="相机视角"></div>
     <div class="cb-guide"></div></div>
     <output class="cb-formula-live" hidden></output>
     <div class="cb-chart-panel" hidden></div>
-    <div class="cb-legend">${legendItems.map(item => `<span><i class="cb-key ${item.key}"></i>${item.label}</span>`).join('')}
+    <div class="cb-legend"><span class="cb-legend-items"></span>
     <span class="cb-ghost-key" hidden><i class="cb-key ghost"></i>${ghostLegend}</span>
     <output class="cb-mass"></output></div>
-    <div class="cb-transport"><div class="cb-trackhead"><strong>连续时间轴</strong><output class="cb-time"></output></div>
-    <div class="cb-trackwrap"><input class="cb-timebar" type="range" min="0" step=".001" aria-label="连续时间"><span class="cb-diverge-dot" hidden title="首次与基线分叉时刻"></span></div><div class="cb-ticks"></div>
+    <div class="cb-transport"><div class="cb-trackhead"><strong>演化进度</strong><output class="cb-time"></output></div>
+    <div class="cb-trackwrap"><input class="cb-timebar" type="range" min="0" step=".001" aria-label="演化进度"><span class="cb-diverge-dot" hidden title="首次与对照产生差异"></span></div><div class="cb-ticks"></div>
     <div class="cb-buttons"><button class="cb-play"></button><button class="cb-replay">↺ 重播</button>
     <select class="cb-speed" aria-label="播放速度"><option value=".5">0.5×</option><option selected value="1">1×</option><option value="2">2×</option></select>
     ${spec.chart ? '<button type="button" class="cb-chart-toggle" aria-pressed="false">曲线</button>' : ''}
-    <button type="button" class="cb-pin-base" aria-pressed="false" hidden title="将当前参数钉为鬼影对照基线">钉为基线</button>
-    <label class="cb-ghost"><input type="checkbox">${ghostLabel}</label></div></div></aside></div>
+    <button type="button" class="cb-pin-base" aria-pressed="false" hidden title="把当前参数保存为对照参考">设为对照</button>
+    <label class="cb-ghost"><input type="checkbox">${ghostLabel}<span class="cb-ghost-desc">（默认）</span></label></div></div></aside></div>
+    <div class="cb-cov-drawer" hidden></div>
     <div class="cb-popover" role="tooltip" hidden></div>`;
   const $ = q => root.querySelector(q);
   $('.cb-cover h1').textContent = spec.title;
   let hoveredState = -1, selectedState = -1;
   let apiRef = null;
+  let scrollPaused = false;
+  const resumeFollowBtn = $('.cb-resume-follow');
+  function pauseScrollFollow() {
+    if (follow?.checked && !scrollPaused) {
+      scrollPaused = true;
+      if (resumeFollowBtn) resumeFollowBtn.hidden = false;
+    }
+  }
+  function resumeScrollFollow() {
+    scrollPaused = false;
+    if (resumeFollowBtn) resumeFollowBtn.hidden = true;
+    sectionAtReadingLine(true);
+  }
   const reader = $('.cb-reader'), pane = $('.cb-viewport'), stage = spec.createStage(pane, {
     onHoverState(index) { hoveredState = index; syncSelection(); },
     onSelectState(index) { selectedState = index; syncSelection(); },
     onParamChange(patch) { apiRef?.setParams(patch); },
+    onOrbitStart() { pauseScrollFollow(); },
   });
   const urlSearch = new URLSearchParams(window.location.search);
   try {
@@ -1231,7 +1351,16 @@ export function mountCoralBook(root, spec) {
   const playButton = $('.cb-play'), phaseEl = $('.cb-phase'), massEl = $('.cb-mass'), timeEl = $('.cb-time');
   const conditionsEl = $('.cb-conditions'), formulaLiveEl = $('.cb-formula-live'), chartPanelEl = $('.cb-chart-panel');
   const chartToggleBtn = $('.cb-chart-toggle'), pinBaseBtn = $('.cb-pin-base'), divergeDotEl = $('.cb-diverge-dot');
-  const popoverEl = $('.cb-popover');
+  const popoverEl = $('.cb-popover'), bridgeEl = $('.cb-bridge'), legendItemsEl = $('.cb-legend-items'), legendEl = $('.cb-legend');
+  const ghostDescEl = $('.cb-ghost-desc'), stageEl = $('.cb-stage'), stageSizeBtn = $('.cb-stage-size');
+  const covBtn = $('.cb-cov-btn'), covDrawer = $('.cb-cov-drawer');
+  function renderLegend(items) {
+    if (!legendItemsEl) return;
+    const list = Array.isArray(items) ? items : defaultLegend;
+    legendItemsEl.innerHTML = list.map(item => `<span><i class="cb-key ${item.key}"></i>${item.label}</span>`).join('');
+    legendItemsEl.hidden = list.length === 0;
+    if (legendEl) legendEl.classList.toggle('is-empty', list.length === 0 && !ghost);
+  }
   if (stage.pinBaseline && pinBaseBtn) pinBaseBtn.hidden = false;
   timeline.max = stage.duration;
   const stepDuration = stage.stepDuration ?? Math.min(1, stage.duration);
@@ -1246,6 +1375,7 @@ export function mountCoralBook(root, spec) {
   let previous = null, lastTime = performance.now(), transition = null, seek = null, dirty = true;
   let active = -1, deferred = false, pointerDown = false, manualAction = false, frameId = 0;
   let binding, disposed = false, ghost = false, dark = false, activeView = '等轴', chartOpen = false;
+  renderLegend(defaultLegend);
   const chapterSelect = $('.cb-chapters');
   if (chapterSelect) on(chapterSelect, 'change', () => {
     try {
@@ -1255,9 +1385,23 @@ export function mountCoralBook(root, spec) {
   });
   const nav = spec.sections.map((s,i) => button($('nav'),'§'+s.number,() => {
     manualAction = false;
+    scrollPaused = false;
+    if (resumeFollowBtn) resumeFollowBtn.hidden = true;
     const relativeTop = readerSections[i].getBoundingClientRect().top - reader.getBoundingClientRect().top;
     reader.scrollTo({top: reader.scrollTop + relativeTop - 16,behavior:'smooth'});
+    setSection(i);
   }));
+  if (resumeFollowBtn) on(resumeFollowBtn, 'click', resumeScrollFollow);
+  if (stageSizeBtn && stageEl) {
+    const sizeModes = ['default', 'compact', 'expanded'];
+    const sizeLabels = { default: '收起', compact: '展开', expanded: '还原' };
+    on(stageSizeBtn, 'click', () => {
+      const cur = stageEl.dataset.stageSize || 'default';
+      const next = sizeModes[(sizeModes.indexOf(cur) + 1) % sizeModes.length];
+      stageEl.dataset.stageSize = next;
+      stageSizeBtn.textContent = sizeLabels[next];
+    });
+  }
   function schedule() {
     if (disposed || frameId) return;
     lastTime = performance.now();
@@ -1342,6 +1486,7 @@ export function mountCoralBook(root, spec) {
         b.textContent = p.label;
         b.setAttribute('aria-pressed', String(Boolean(p.active?.(stage.snapshot))));
         on(b, 'click', () => {
+          pauseScrollFollow();
           api.setParams(p.patch);
           if (p.ghost !== undefined) setGhost(p.ghost);
           if (Number.isFinite(p.time)) travel(p.time, false);
@@ -1366,7 +1511,7 @@ export function mountCoralBook(root, spec) {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'cb-cond-chip is-base';
-        b.textContent = '已钉基线 ×';
+        b.textContent = '自选对照 ×';
         on(b, 'click', () => api.resetBaseline());
         chips.append(b);
       }
@@ -1385,6 +1530,7 @@ export function mountCoralBook(root, spec) {
       conditionsEl.append(chips);
     }
   }
+  let chartMeta = null;
   function renderChart() {
     if (!chartPanelEl || !spec.chart) return;
     if (!chartOpen) {
@@ -1397,17 +1543,21 @@ export function mountCoralBook(root, spec) {
       return;
     }
     chartPanelEl.hidden = false;
+    chartMeta = data;
     const W = 360, H = 68, padL = 8, padR = 8, padT = 10, padB = 14;
     const plotW = W - padL - padR, plotH = H - padT - padB;
     const n = Math.max(2, data.series[0].values.length);
+    const yMin = Number.isFinite(data.yAxis?.min) ? data.yAxis.min : 0;
+    const yMax = Number.isFinite(data.yAxis?.max) ? data.yAxis.max : 1;
+    const ySpan = Math.max(1e-6, yMax - yMin);
     const xAt = i => padL + (i / (n - 1)) * plotW;
-    const yAt = v => padT + (1 - clamp(v, 0, 1)) * plotH;
+    const yAt = v => padT + (1 - clamp((v - yMin) / ySpan, 0, 1)) * plotH;
     const colors = ['var(--stripe)', 'var(--ink)', 'var(--muted)'];
     const paths = data.series.map((s, idx) => {
       const col = s.color ?? colors[idx % colors.length];
       const pts = s.values.map((v, i) => `${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(' ');
       const basePts = ghost && s.baseValues
-        ? `<polyline class="cb-chart-base" fill="none" stroke="${col}" stroke-width="1.4" stroke-dasharray="3 3" points="${s.baseValues.map((v, i) => `${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(' ')}" />`
+        ? `<polyline class="cb-chart-base" fill="none" stroke="${col === 'var(--stripe)' ? 'var(--ghost, #2E6480)' : col}" stroke-width="1.4" stroke-dasharray="3 3" points="${s.baseValues.map((v, i) => `${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(' ')}" />`
         : '';
       return `${basePts}<polyline fill="none" stroke="${col}" stroke-width="2" points="${pts}" />`;
     }).join('');
@@ -1415,18 +1565,34 @@ export function mountCoralBook(root, spec) {
       const col = s.color ?? colors[idx % colors.length];
       return `<span><i style="background:${col}"></i>${s.label}</span>`;
     }).join('');
-    const headX = xAt((time / stage.duration) * (n - 1));
-    chartPanelEl.innerHTML = `<div class="cb-chart-legend">${legendHtml}</div>
-      <svg class="cb-chart-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="演化曲线">
+    let headU = time / stage.duration;
+    if (data.scrub && typeof data.scrub === 'object' && Number.isFinite(data.markerValue)) {
+      const minV = Number(data.scrub.min ?? 0), maxV = Number(data.scrub.max ?? 1);
+      headU = clamp((data.markerValue - minV) / Math.max(1e-6, maxV - minV), 0, 1);
+    }
+    const headX = xAt(headU * (n - 1));
+    const ticks = Array.isArray(data.xAxis?.ticks) ? data.xAxis.ticks : [];
+    const axisHtml = (data.xAxis?.label || ticks.length)
+      ? `<div class="cb-chart-axis">${ticks.length ? `<div class="cb-chart-ticks">${ticks.map(t => `<span>${t}</span>`).join('')}</div>` : ''}${data.xAxis?.label ? `<div class="cb-chart-xlabel">${data.xAxis.label}</div>` : ''}</div>`
+      : '';
+    const titleHtml = data.title ? `<span class="cb-chart-title">${data.title}</span>` : '';
+    const noScrub = data.scrub === 'none';
+    chartPanelEl.innerHTML = `<div class="cb-chart-legend">${titleHtml}${legendHtml}</div>
+      <svg class="cb-chart-svg${noScrub ? ' is-static' : ''}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="${data.title ?? '演化曲线'}">
         <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="var(--rule)" stroke-width="1" />
         ${paths}
-        <line class="cb-chart-head" x1="${headX.toFixed(1)}" y1="${padT - 2}" x2="${headX.toFixed(1)}" y2="${padT + plotH + 2}" stroke="var(--accent)" stroke-width="1.5" />
-      </svg>`;
+        ${noScrub ? '' : `<line class="cb-chart-head" x1="${headX.toFixed(1)}" y1="${padT - 2}" x2="${headX.toFixed(1)}" y2="${padT + plotH + 2}" stroke="var(--accent)" stroke-width="1.5" />`}
+      </svg>${axisHtml}`;
   }
   function updateChartHead() {
     const head = chartPanelEl?.querySelector('.cb-chart-head');
     if (!head || !chartOpen) return;
-    const x = (8 + (time / stage.duration) * 344).toFixed(1);
+    let u = time / stage.duration;
+    if (chartMeta?.scrub && typeof chartMeta.scrub === 'object' && Number.isFinite(chartMeta.markerValue)) {
+      const minV = Number(chartMeta.scrub.min ?? 0), maxV = Number(chartMeta.scrub.max ?? 1);
+      u = clamp((chartMeta.markerValue - minV) / Math.max(1e-6, maxV - minV), 0, 1);
+    }
+    const x = (8 + u * 344).toFixed(1);
     head.setAttribute('x1', x);
     head.setAttribute('x2', x);
   }
@@ -1460,8 +1626,13 @@ export function mountCoralBook(root, spec) {
     seek = {from:time,to:value,start:performance.now(),auto};
     schedule();
   }
+  function updateGhostDesc() {
+    if (ghostDescEl) ghostDescEl.textContent = stage.isCustomBaseline ? '（自选）' : '（默认）';
+  }
   function setGhost(value) {
     dirty = true; ghost = ghostBox.checked = Boolean(value); $('.cb-ghost-key').hidden = !ghost;
+    updateGhostDesc();
+    if (legendEl) legendEl.classList.toggle('is-empty', Boolean(legendItemsEl?.hidden) && !ghost);
     binding?.refresh?.(stage.snapshot, { ghost, baseline: stage.baselineSnapshot });
     updateDivergeDot();
     renderChart();
@@ -1493,16 +1664,32 @@ export function mountCoralBook(root, spec) {
   function blocked() {
     return pointerDown || (manualAction && action && playing) || !!reader.querySelector('[data-cell]:hover');
   }
-  function setSection(index) {
+  function setSection(index, syncOnly = false) {
     if (active === index) return;
     active = index;
     nav.forEach((b,i) => b.setAttribute('aria-current',i===index ? 'location' : 'false'));
     const section = spec.sections[index];
-    $('.cb-figure').textContent = '图 ' + section.number + '　/　交互图版';
+    $('.cb-figure').textContent = '图 ' + section.number;
     $('.cb-stagehead h2').textContent = section.figure; $('.cb-guide').textContent = section.guide;
-    if (blocked()) deferred = true; else guide();
+    if (bridgeEl) {
+      if (section.relation?.kind === 'derives') {
+        const parts = [];
+        if (section.relation.from) parts.push(`承接 §${section.relation.from}`);
+        if (section.relation.carriesOver) parts.push(section.relation.carriesOver);
+        if (section.relation.adds) parts.push(section.relation.adds);
+        bridgeEl.textContent = parts.join(' · ');
+        bridgeEl.hidden = parts.length === 0;
+      } else {
+        bridgeEl.hidden = true;
+      }
+    }
+    renderLegend(section.legend ?? defaultLegend);
+    if (!syncOnly) {
+      if (blocked()) deferred = true; else guide();
+    }
   }
-  function sectionAtReadingLine() {
+  function sectionAtReadingLine(force = false) {
+    if (scrollPaused && !force) return;
     const line = reader.getBoundingClientRect().top + Math.min(130, reader.clientHeight * .2);
     let i = readerSections.findLastIndex(s => s.getBoundingClientRect().top <= line);
     if (reader.scrollTop > 0 && reader.scrollTop + reader.clientHeight >= reader.scrollHeight-2) i = readerSections.length-1;
@@ -1515,7 +1702,10 @@ export function mountCoralBook(root, spec) {
   on(window,'pointerup',() => { pointerDown = false; if (deferred) schedule(); });
   on(window,'pointercancel',() => { pointerDown = false; if (deferred) schedule(); });
   on(reader,'pointerout',() => { if (deferred) schedule(); });
-  on(follow,'change',guide);
+  on(follow,'change', () => {
+    if (follow.checked) { scrollPaused = false; if (resumeFollowBtn) resumeFollowBtn.hidden = true; }
+    guide();
+  });
   on($('.cb-theme'),'click',() => setTheme(!dark));
   const cameraButtons = new Map();
   function syncCameraButtons(name) {
@@ -1546,7 +1736,7 @@ export function mountCoralBook(root, spec) {
     return tick;
   });
   let activeTick = -1;
-  on(timeline,'input',() => setTime(Number(timeline.value)));
+  on(timeline,'input',() => { pauseScrollFollow(); setTime(Number(timeline.value)); });
   on(playButton,'click',toggle);
   on($('.cb-replay'),'click',() => {
     if (action) demoAction(action.from+1,action.action+1); else travel(0,true);
@@ -1563,10 +1753,20 @@ export function mountCoralBook(root, spec) {
   if (chartPanelEl) {
     let chartScrub = false;
     const seekFromChart = e => {
+      if (chartMeta?.scrub === 'none') return;
       const svg = chartPanelEl.querySelector('svg');
       if (!svg) return;
       const rect = svg.getBoundingClientRect();
       const u = clamp((e.clientX - rect.left) / Math.max(1, rect.width), 0, 1);
+      pauseScrollFollow();
+      if (chartMeta?.scrub && typeof chartMeta.scrub === 'object' && chartMeta.scrub.param) {
+        const minV = Number(chartMeta.scrub.min ?? 0), maxV = Number(chartMeta.scrub.max ?? 1);
+        const step = Number(chartMeta.scrub.step ?? 0);
+        let val = minV + u * (maxV - minV);
+        if (step > 0) val = Math.round(val / step) * step;
+        api.setParams({ [chartMeta.scrub.param]: clamp(val, minV, maxV) });
+        return;
+      }
       setTime(u * stage.duration);
     };
     on(chartPanelEl, 'pointerdown', e => {
@@ -1575,8 +1775,93 @@ export function mountCoralBook(root, spec) {
     on(window, 'pointermove', e => { if (chartScrub) seekFromChart(e); });
     on(window, 'pointerup', () => { chartScrub = false; });
   }
+  if (covBtn && covDrawer) {
+    const storageKey = `dimensify:progress:${window.location.pathname}`;
+    const loadDone = () => {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        const arr = raw ? JSON.parse(raw) : [];
+        return new Set(Array.isArray(arr) ? arr : []);
+      } catch { return new Set(); }
+    };
+    const doneSet = loadDone();
+    const saveDone = () => {
+      try { localStorage.setItem(storageKey, JSON.stringify([...doneSet])); } catch {}
+    };
+    const updateCovCount = () => {
+      const total = Array.isArray(spec.coverage) ? spec.coverage.length : 0;
+      covBtn.textContent = total ? `考点目录 ${doneSet.size}/${total}` : '术语目录';
+    };
+    const jumpToSectionId = secId => {
+      const idx = spec.sections.findIndex(s => s.id === secId);
+      if (idx >= 0 && readerSections[idx]) {
+        scrollPaused = false;
+        if (resumeFollowBtn) resumeFollowBtn.hidden = true;
+        const relTop = readerSections[idx].getBoundingClientRect().top - reader.getBoundingClientRect().top;
+        reader.scrollTo({ top: reader.scrollTop + relTop - 16, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+        setSection(idx);
+      }
+      covDrawer.hidden = true;
+      covBtn.setAttribute('aria-expanded', 'false');
+    };
+    const renderCovDrawer = (query = '') => {
+      const q = query.trim().toLowerCase();
+      const covItems = (spec.coverage ?? []).map((item, idx) => ({ ...item, idx }))
+        .filter(it => !q || it.label.toLowerCase().includes(q) || it.kind.toLowerCase().includes(q));
+      const glossItems = Object.entries(spec.glossary ?? {})
+        .filter(([, entry]) => !q || entry.title.toLowerCase().includes(q) || entry.body.toLowerCase().includes(q));
+      covDrawer.innerHTML = `<div class="cb-cov-head"><strong>考点与术语目录</strong>
+        <button type="button" class="cb-cov-close" aria-label="关闭目录">✕</button></div>
+        <input type="search" class="cb-cov-search" placeholder="搜索公式、定义、术语…" value="${query.replaceAll('"', '&quot;')}">
+        <div class="cb-cov-body">
+          ${covItems.length ? `<div class="cb-cov-group"><div class="cb-cov-label">本章考点（勾选记录学习进度）</div>
+            ${covItems.map(it => `<div class="cb-cov-row">
+              <label><input type="checkbox" data-cov-idx="${it.idx}" ${doneSet.has(it.idx) ? 'checked' : ''}></label>
+              <button type="button" class="cb-cov-jump" data-cov-sec="${it.section}"><em>${it.kind}</em><span>${it.label}</span></button>
+            </div>`).join('')}</div>` : ''}
+          ${glossItems.length ? `<div class="cb-cov-group"><div class="cb-cov-label">核心术语</div>
+            ${glossItems.map(([, entry]) => `<button type="button" class="cb-cov-gloss" data-cov-sec="${entry.section ?? ''}">
+              <strong>${entry.title}</strong><span>${entry.body}</span></button>`).join('')}</div>` : ''}
+          ${!covItems.length && !glossItems.length ? '<p class="cb-cov-empty">无匹配条目</p>' : ''}
+        </div>`;
+      covDrawer.querySelector('.cb-cov-close').onclick = () => { covDrawer.hidden = true; covBtn.setAttribute('aria-expanded', 'false'); };
+      const searchEl = covDrawer.querySelector('.cb-cov-search');
+      searchEl.oninput = e => {
+        const pos = e.target.selectionStart;
+        renderCovDrawer(e.target.value);
+        const nextSearch = covDrawer.querySelector('.cb-cov-search');
+        nextSearch?.focus();
+        nextSearch?.setSelectionRange(pos, pos);
+      };
+      for (const cb of covDrawer.querySelectorAll('[data-cov-idx]')) {
+        cb.onchange = () => {
+          const i = Number(cb.dataset.covIdx);
+          if (cb.checked) doneSet.add(i); else doneSet.delete(i);
+          saveDone(); updateCovCount();
+        };
+      }
+      for (const btn of covDrawer.querySelectorAll('[data-cov-sec]')) {
+        btn.onclick = () => { if (btn.dataset.covSec) jumpToSectionId(btn.dataset.covSec); };
+      }
+    };
+    updateCovCount();
+    on(covBtn, 'click', e => {
+      e.stopPropagation();
+      const willOpen = covDrawer.hidden;
+      covDrawer.hidden = !willOpen;
+      covBtn.setAttribute('aria-expanded', String(willOpen));
+      if (willOpen) { renderCovDrawer(); covDrawer.querySelector('.cb-cov-search')?.focus(); }
+    });
+    on(document, 'click', e => {
+      if (!covDrawer.hidden && !e.target.closest('.cb-cov-drawer, .cb-cov-btn')) {
+        covDrawer.hidden = true;
+        covBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
   if (pinBaseBtn) {
     on(pinBaseBtn, 'click', () => {
+      pauseScrollFollow();
       if (stage.isCustomBaseline) api.resetBaseline();
       else api.pinBaseline();
     });
@@ -1611,6 +1896,7 @@ export function mountCoralBook(root, spec) {
     popoverEl.style.left = left + 'px';
     popoverEl.style.top = top + 'px';
   }
+  on(reader, 'input', () => pauseScrollFollow());
   on(reader, 'pointerover', e => {
     const sym = e.target.closest('[data-sym-state]');
     if (sym && !sym.contains(e.relatedTarget) && e.pointerType === 'mouse') {
@@ -1686,14 +1972,15 @@ export function mountCoralBook(root, spec) {
     pinBaseline() {
       if (!stage.pinBaseline) return;
       stage.pinBaseline();
-      if (pinBaseBtn) { pinBaseBtn.setAttribute('aria-pressed', 'true'); pinBaseBtn.textContent = '已钉基线 · 复位'; }
+      if (pinBaseBtn) { pinBaseBtn.setAttribute('aria-pressed', 'true'); pinBaseBtn.textContent = '恢复默认对照'; }
       setGhost(true);
       renderConditions();
     },
     resetBaseline() {
       if (!stage.resetBaseline) return;
       stage.resetBaseline();
-      if (pinBaseBtn) { pinBaseBtn.setAttribute('aria-pressed', 'false'); pinBaseBtn.textContent = '钉为基线'; }
+      if (pinBaseBtn) { pinBaseBtn.setAttribute('aria-pressed', 'false'); pinBaseBtn.textContent = '设为对照'; }
+      updateGhostDesc();
       binding?.refresh?.(stage.snapshot, { ghost, baseline: stage.baselineSnapshot });
       updateDivergeDot();
       renderChart();
@@ -1710,6 +1997,7 @@ export function mountCoralBook(root, spec) {
       const last = Math.ceil(stage.duration / stepDuration) - 1;
       const start = clamp(k, 0, last) * stepDuration;
       deferred = false;
+      pauseScrollFollow();
       travel(start, true, Math.min(start + stepDuration, stage.duration));
     },
     setParams(patch) {
@@ -1766,14 +2054,20 @@ export function mountCoralBook(root, spec) {
       previous = next; dirty = false;
       const kStep = Math.round(time / stepDuration);
       const resting = !action && (time === stage.duration || Math.abs(time / stepDuration - kStep) < .002);
-      phaseEl.textContent = resting ? (kStep === 0 ? '00 初始分布' : '稳态 · k = ' + kStep) : String((next.phase ?? 0)+1).padStart(2,'0')+'　'+(next.phaseName ?? '');
+      phaseEl.textContent = resting ? (kStep === 0 ? initialPhaseLabel : '稳态 · k = ' + kStep) : String((next.phase ?? 0)+1).padStart(2,'0')+'　'+(next.phaseName ?? '');
       phaseEl.style.setProperty('--beat',(resting ? 0 : (next.u ?? 0)*100)+'%');
+      if (!seek) {
+        const timeSecIdx = spec.sectionForTime
+          ? spec.sectionForTime(time)
+          : spec.sections.findIndex(s => Array.isArray(s.timeRange) && time >= s.timeRange[0] && time <= s.timeRange[1]);
+        if (timeSecIdx >= 0 && timeSecIdx !== active) setSection(timeSecIdx, true);
+      }
       massEl.textContent = spec.readout
         ? spec.readout(next)
         : (typeof next.readout === 'string'
             ? next.readout
             : (Number.isFinite(next.deckMass) && Number.isFinite(next.airborne)
-                ? '柱中 '+next.deckMass.toFixed(2)+' ＋ 在途 '+next.airborne.toFixed(2)
+                ? '柱中 '+next.deckMass.toFixed(2)+' ＋ 转移中 '+next.airborne.toFixed(2)
                 : ''));
       const clock = 't = '+time.toFixed(2)+' / '+stage.duration.toFixed(1);
       timeEl.textContent = action ? '回放 '+(action.u*actionDuration).toFixed(2)+' / '+actionDuration.toFixed(2)+' s　·　'+clock : clock;

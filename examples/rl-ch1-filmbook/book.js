@@ -16,7 +16,7 @@ function beatBlock(id, tag, body) {
   return `<div class="fb-beat-block" data-beat="${id}">
     <div class="fb-beat-bar">
       <span class="fb-beat-tag">${tag}</span>
-      <button type="button" class="fb-play-beat" data-jump-beat="${id}">▶ 演这一幕</button>
+      <button type="button" class="fb-play-beat" data-jump-beat="${id}">▶ 播放本段</button>
     </div>
     ${body}
   </div>`;
@@ -28,8 +28,8 @@ const HOME_CAM = { target: [0, 0.38, 0], phi: 1.006, theta: 0.566, zoom: 1.0 };
 export const filmBook = {
   title: '网格世界的概率流',
   breadcrumb: '第 1 章 · 强化学习基础',
-  source: '赵世钰《强化学习的数学原理》 · 专栏精读 × 交互活影片',
-  intro: '从一个格子出发，六步以后会在哪里？按下播放，让右侧舞台用 56 秒把整章因果演透；也可以随时暂停，拖镜头、改滑块、点左侧任意表格亲手验证。',
+  source: '赵世钰《强化学习的数学原理》 · 专栏精读 × 动态讲解',
+  intro: '从一个格子出发，六步以后会在哪里？按下播放，让右侧舞台用 56 秒把整章脉络演示一遍；也可以随时暂停，拖镜头、改滑块、点左侧任意表格亲手验证。',
   defaultSplit: 42,
   createStage: createFilmStage,
   glossary: GLOSSARY,
@@ -94,7 +94,7 @@ export const filmBook = {
               ? String.raw`p_{\text{wall}}(s_5\mid s_5,a_2)=1`
               : String.raw`p_{\text{acc}}(s_6\mid s_5,a_2)=1`,
             caption: isWall
-              ? '切到墙体模式：向右尝试撞墙弹回 s5（红框鬼影对比原规则）'
+              ? '切到墙体模式：向右尝试撞墙弹回 s5（蓝灰虚线对比原规则）'
               : '可进入模式下：从 s5 向右直接落入禁区 s6，规则不删除转移',
           },
         };
@@ -192,7 +192,7 @@ export const filmBook = {
           overlay: {
             formula: String.raw`\pi(a_2\mid \htmlData{sym-state=0}{s_1})=${pRight.toFixed(2)},\quad \pi(a_3\mid \htmlData{sym-state=0}{s_1})=${(1 - pRight).toFixed(2)}`,
             live: `s1 分流：s2 ← ${pRight.toFixed(2)} ｜ s4 ← ${(1 - pRight).toFixed(2)}`,
-            caption: '环境无风时，策略权重 p 决定起点质量如何分流到 s2 与 s4（鬼影为 p=0.50 基线）',
+            caption: '环境无风时，策略权重 p 决定起点质量如何分流到 s2 与 s4（蓝灰为 p=0.50 对照）',
           },
         };
       },
@@ -226,7 +226,7 @@ export const filmBook = {
           },
           overlay: {
             formula: String.raw`s_5\xrightarrow{a_1}s_2\xrightarrow{a_3}s_5 \;\Longrightarrow\; d_k(s_9)=0`,
-            caption: '把 s5 动作改为向上：鬼影基线稳步抵达目标 s9，当前质量却死锁在 {s2, s5} 内循环',
+            caption: '把 s5 动作改为向上：蓝灰对照稳步抵达目标 s9，当前质量却死锁在 {s2, s5} 内循环',
           },
         };
       },
@@ -267,8 +267,8 @@ export const filmBook = {
       number: '1.1',
       title: '状态空间与环境语义',
       html: [
-        beatBlock('state-space', '幕 01 · 00:00–00:07', BLOCKS.stateSpace),
-        beatBlock('forbidden-wall', '幕 02 · 00:07–00:16', BLOCKS.forbiddenWall),
+        beatBlock('state-space', '第 1 段 · 00:00–00:07', BLOCKS.stateSpace),
+        beatBlock('forbidden-wall', '第 2 段 · 00:07–00:16', BLOCKS.forbiddenWall),
       ].join(''),
     },
     {
@@ -276,8 +276,8 @@ export const filmBook = {
       number: '1.2',
       title: '动作空间与状态转移',
       html: [
-        beatBlock('boundary-bounce', '幕 03 · 00:16–00:23', BLOCKS.boundaryBounce),
-        beatBlock('wind-fork', '幕 04 · 00:23–00:32', BLOCKS.windFork),
+        beatBlock('boundary-bounce', '第 3 段 · 00:16–00:23', BLOCKS.boundaryBounce),
+        beatBlock('wind-fork', '第 4 段 · 00:23–00:32', BLOCKS.windFork),
       ].join(''),
     },
     {
@@ -285,15 +285,15 @@ export const filmBook = {
       number: '1.3',
       title: '策略、随机选择与循环陷阱',
       html: [
-        beatBlock('policy-split', '幕 05 · 00:32–00:40', BLOCKS.policySplit),
-        beatBlock('trap-cycle', '幕 06 · 00:40–00:48', BLOCKS.trapCycle),
+        beatBlock('policy-split', '第 5 段 · 00:32–00:40', BLOCKS.policySplit),
+        beatBlock('trap-cycle', '第 6 段 · 00:40–00:48', BLOCKS.trapCycle),
       ].join(''),
     },
     {
       id: 'chain',
       number: '1.4',
       title: '策略诱导的链与六步分布',
-      html: beatBlock('markov-chain', '幕 07 · 00:48–00:56', BLOCKS.markovChain),
+      html: beatBlock('markov-chain', '第 7 段 · 00:48–00:56', BLOCKS.markovChain),
     },
   ],
 
@@ -376,7 +376,7 @@ export const filmBook = {
         } else {
           fb.textContent = ok
             ? '✓ 预判准确：无风时 s2 与 s4 在第 2 步全部汇入 s5，随后锁死在 {s2, s5} 二周期闭类中。'
-            : '↺ 对照右图实测：鬼影基线第 4 步到达 s9，但当前质量永久困在 {s2, s5} 内循环。';
+            : '↺ 对照右图实测：默认策略第 4 步到达 s9，但当前质量永久困在 {s2, s5} 内循环。';
           api.overrideParams({ trapCycle: true, windProb: 0, forbiddenMode: 'accessible' });
           api.overrideGhost(true);
         }

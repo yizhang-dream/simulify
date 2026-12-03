@@ -129,28 +129,28 @@ export function solve(rawParams = DEFAULTS, time = 0, selected = -1, ghost = fal
     equation = `d_min = 550 / (4 × ${params.filmN.toFixed(2)}) → ${dMin.toFixed(1)} nm`;
     if (ghost && Math.abs(dMin - baseDMin) > 0.2) {
       const diff = dMin - baseDMin;
-      equation += ` ｜ 基线 ${baseDMin.toFixed(1)} nm · Δ ${diff > 0 ? '+' : '−'}${Math.abs(diff).toFixed(1)} nm`;
+      equation += ` ｜ 对照 ${baseDMin.toFixed(1)} nm · Δ ${diff > 0 ? '+' : '−'}${Math.abs(diff).toFixed(1)} nm`;
     }
   } else if (step === 1) {
     note = `β = ${(betaSample / Math.PI).toFixed(2)}π · I/I₀ = ${iSingleSample.toFixed(3)}`;
     equation = `Δ(sinθ) = 2λ/a = ${centralWidth.toFixed(3)} ｜ I(β) = ${iSingleSample.toFixed(3)}`;
     if (ghost && Math.abs(centralWidth - baseCentralWidth) > 1e-4) {
       const diff = centralWidth - baseCentralWidth;
-      equation += ` ｜ 基线 ${baseCentralWidth.toFixed(3)} · Δ ${diff > 0 ? '+' : '−'}${Math.abs(diff).toFixed(3)}`;
+      equation += ` ｜ 对照 ${baseCentralWidth.toFixed(3)} · Δ ${diff > 0 ? '+' : '−'}${Math.abs(diff).toFixed(3)}`;
     }
   } else if (step === 2) {
     note = `d/a = ${params.slitRatio.toFixed(1)} · 缺级 m = ${missing.length ? '±' + missing.join(', ±') : '无整数缺级'}`;
     equation = `d/a = ${params.slitRatio.toFixed(2)} → 缺级 ±${missing[0] ?? '—'} ｜ I(0.18) = ${iDoubleSample.toFixed(3)}`;
     if (ghost && Math.abs(iDoubleSample - baseDoubleSample) > 1e-4) {
       const diff = iDoubleSample - baseDoubleSample;
-      equation += ` ｜ 基线 ${baseDoubleSample.toFixed(3)} · Δ ${diff > 0 ? '+' : '−'}${Math.abs(diff).toFixed(3)}`;
+      equation += ` ｜ 对照 ${baseDoubleSample.toFixed(3)} · Δ ${diff > 0 ? '+' : '−'}${Math.abs(diff).toFixed(3)}`;
     }
   } else {
     note = `φ = ${Math.round(params.midAngle)}° · I₃/I₀ = ${malus.afterP3.toFixed(3)}`;
     equation = `I₃/I₀ = (1/8)sin²(2×${Math.round(params.midAngle)}°) → ${malus.afterP3.toFixed(4)}`;
     if (ghost && Math.abs(malus.afterP3 - baseMalus.afterP3) > 1e-4) {
       const diff = malus.afterP3 - baseMalus.afterP3;
-      equation += ` ｜ 基线 ${baseMalus.afterP3.toFixed(4)} · Δ ${diff > 0 ? '+' : '−'}${Math.abs(diff).toFixed(4)}`;
+      equation += ` ｜ 对照 ${baseMalus.afterP3.toFixed(4)} · Δ ${diff > 0 ? '+' : '−'}${Math.abs(diff).toFixed(4)}`;
     }
   }
 
