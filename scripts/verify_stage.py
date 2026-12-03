@@ -276,16 +276,26 @@ def check_coral(page, shot, primary, dpr, errors):
             page.locator('.cb-ghost input').uncheck()
             seek(t)
             camera_home = pixels()
+            view_pixels = {}
             for view in ('正视', '俯视', '复位'):
                 page.locator('.cb-cameras').get_by_role('button', name=view).click()
                 page.wait_for_function("!window.__dimensifyTest.getState().cameraMoving")
                 observed = pixels()
+                view_pixels[view] = observed
                 delta = png_mean_abs_diff(camera_home, observed)
                 if view == '复位' and delta >= .05:
                     shot.with_name('camera-before.png').write_bytes(camera_home)
                     shot.with_name('camera-reset.png').write_bytes(observed)
                 metrics.setdefault('viewDiff', {})[view] = delta
                 require(delta < .05 if view == '复位' else delta > .3, f'camera {view}')
+            if '正视' in view_pixels and '俯视' in view_pixels:
+                ft_diff = png_mean_abs_diff(view_pixels['正视'], view_pixels['俯视'])
+                metrics['frontTopDiff'] = ft_diff
+                require(ft_diff > .3, '3D orbit front/top distinctness')
+            geom3d = page.evaluate("() => window.__dimensifyTest?.get3DMetrics?.() || null")
+            if geom3d:
+                metrics['geometry3D'] = geom3d
+                require(geom3d['spanX'] > .5 and geom3d['spanY'] > .25 and geom3d['spanZ'] > .5, 'non-degenerate 3D bounding box')
             timeline = page.locator('.cb-timebar')
             timeline.focus()
             timeline.press('End')

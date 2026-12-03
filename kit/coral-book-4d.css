@@ -138,7 +138,7 @@ body:has(.cb) { margin: 0; }
   .cb-top { padding-inline:12px; gap:7px; }
   .cb-breadcrumb { display:none; }
   .cb-layout { display:flex; flex-direction:column; }
-  .cb-stage { order:-1; position:relative; top:auto; align-self:stretch; height:clamp(300px,48dvh,510px); flex:none; margin:0; border:0; border-bottom:1px solid var(--ink); }
+  .cb-stage { order:-1; position:relative; top:auto; align-self:stretch; height:clamp(340px,52dvh,520px); flex:none; margin:0; border:0; border-bottom:1px solid var(--ink); }
   .cb-reader { flex:1; min-height:0; }
   .cb-pages { padding:24px 21px 48px; }
   .cb-stagehead { padding:8px 15px 5px; }
@@ -256,7 +256,9 @@ body:has(.cb) { margin: 0; }
 @keyframes cbPulse { 0% { box-shadow: 0 0 0 0 var(--accent); } 100% { box-shadow: 0 0 0 8px transparent; } }
 .cb-pulse { animation: cbPulse 0.7s ease-out; }
 @media (max-width:1079px) {
-  .cb-conditions { padding: 4px 10px; }
+  .cb-conditions { padding: 4px 10px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .cb-preset-group, .cb-cond-chips { flex-wrap: nowrap; flex: none; }
+  .cb-preset-btn, .cb-cond-chip, .cb-cond-reset { white-space: nowrap; }
   .cb-formula-live { padding: 4px 10px; font-size: 11px; }
   .cb-chart-panel { padding: 4px 10px; }
 }

@@ -7,6 +7,7 @@ declare module "*/coral-book-4d.js" {
   interface Palette { cap?: string; side?: string; hatch?: string; ink?: string }
   export type MaterialOptions = MaterialPreset | (Palette & {
     preset?: MaterialPreset; light?: Palette; dark?: Palette; alpha?: number;
+    space?: 'screen' | 'world'; contourStep?: number;
   });
   export interface StateHandlers {
     onHoverState?(index: number): void;
@@ -56,6 +57,11 @@ declare module "*/coral-book-4d.js" {
     gridY?: number;
     safeTopRatio?: number;
     safeBottomRatio?: number;
+    projection?: 'ortho' | 'perspective';
+    fov?: number;
+    enablePan?: boolean;
+    maxPolarAngle?: number;
+    allowPerspective?: boolean;
     ariaLabel?: string;
     onOrbitStart?: (() => void) | null;
     onNeedFrame?: (() => void) | null;
@@ -77,6 +83,26 @@ declare module "*/coral-book-4d.js" {
     };
     bar(opts?: { parent?: Object3D; geom?: BufferGeometry; paint?: Material; outline?: LineBasicMaterial;
       x?: number; z?: number; width?: number; gain?: number }): { mesh: Mesh; ghost: Mesh; update(value: number, baseline?: number, floor?: number): void };
+    surface(opts?: { nx?: number; nz?: number; xRange?: [number, number]; zRange?: [number, number];
+      parent?: Object3D; paint?: Material | null; gridLines?: boolean; color?: string; darkColor?: string; opacity?: number }): {
+      mesh: Mesh; wire: Object3D | null; material: Material;
+      update(heightFn: (x: number, z: number, u: number, v: number) => number): void;
+    };
+    ribbon(opts?: { segments?: number; parent?: Object3D; color?: string; darkColor?: string; opacity?: number; fillOpacity?: number }): {
+      strip: Mesh; line: Object3D;
+      update(tipFn: (u: number, index: number) => [number, number, number], baseFn?: ((u: number, index: number) => [number, number, number]) | null, opacity?: number): void;
+    };
+    clipPlane(opts?: { axis?: 'x' | 'y' | 'z'; initial?: number; size?: [number, number]; parent?: Object3D; color?: string }): {
+      plane: any; frame: Object3D; setPosition(val: number, visible?: boolean): void;
+    };
+    dragHandle(mesh: Object3D, opts?: {
+      planeNormal?: [number, number, number]; planePoint?: [number, number, number];
+      onStart?(hit: Vector3): void; onDrag?(hit: Vector3, start: Vector3): void; onEnd?(): void;
+    }): () => void;
+    setProjection(mode: 'ortho' | 'perspective'): void;
+    getProjection(): 'ortho' | 'perspective';
+    measure3D(): { spanX: number; spanY: number; spanZ: number; aspect3D: number; projection: 'ortho' | 'perspective' };
+    readonly allowPerspective: boolean;
     pick<T extends Object3D>(targets: T[], handlers?: { onHover?(object: T | null): void; onSelect?(object: T): void }): () => void;
     projectNotes(items: ProjectedNote[]): void;
     projectNote(pos: Point | null, text: string, alpha: number): void;

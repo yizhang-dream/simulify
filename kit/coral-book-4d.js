@@ -34,7 +34,7 @@ export function createCoralMaterial(options = {}, dpr = { value: 1 }) {
     { ...paperLight, ...light, ...opts, ...opts.light },
     { ...paperDark, ...dark, ...opts.dark },
   ];
-  const mat = printFill(dpr);
+  const mat = printFill(dpr, { space: opts.space ?? 'screen', contourStep: opts.contourStep ?? 0 });
   mat.uniforms.alpha.value = opts.alpha ?? 1;
   mat.userData.theme = darkMode => {
     for (const key of Object.keys(paperLight)) mat.uniforms[key].value.set(palettes[Number(darkMode)][key]);
@@ -81,12 +81,15 @@ export function createCoralStage(host, options = {}) {
     spanMin = 6.85, spanAspect = 10.25, home: homeArr = [0, .38, 0],
     offset: offsetArr = [6.6, 7.8, 10.4], gridSize = 13.5, gridDivisions = 20,
     gridY = -.445, safeTopRatio = 0, safeBottomRatio = 0,
+    projection = 'ortho', fov = 34, enablePan = false, maxPolarAngle = Math.PI / 2,
+    allowPerspective = false,
     ariaLabel = '立体交互舞台，可拖动旋转或使用视角按钮',
     onOrbitStart = null,
     onNeedFrame = null,
   } = options;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setClearColor(0, 0);
+  renderer.localClippingEnabled = true;
   const canvas = renderer.domElement;
   canvas.setAttribute('aria-label', ariaLabel);
   host.prepend(canvas);
@@ -105,12 +108,18 @@ export function createCoralStage(host, options = {}) {
     return () => wakeListeners.delete(fn);
   }
   const stageAbort = new AbortController();
-  const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-5, 5, 5, -5, .05, 100);
+  const scene = new THREE.Scene();
+  const orthoCamera = new THREE.OrthographicCamera(-5, 5, 5, -5, .05, 100);
+  const perspCamera = new THREE.PerspectiveCamera(fov, 1, .05, 120);
+  let projMode = projection === 'perspective' ? 'perspective' : 'ortho';
+  let camera = projMode === 'perspective' ? perspCamera : orthoCamera;
   const home = vec(...homeArr), homeOffset = vec(...offsetArr);
-  camera.position.copy(home).add(homeOffset);
+  orthoCamera.position.copy(home).add(homeOffset);
+  perspCamera.position.copy(home).add(homeOffset);
   const orbit = new OrbitControls(camera, canvas);
-  orbit.target.copy(home); orbit.enableDamping = true; orbit.enablePan = false;
-  orbit.minZoom = .62; orbit.maxZoom = 2.8; orbit.maxPolarAngle = Math.PI / 2;
+  orbit.target.copy(home); orbit.enableDamping = true; orbit.enablePan = Boolean(enablePan);
+  orbit.minZoom = .62; orbit.maxZoom = 2.8; orbit.minDistance = 3.5; orbit.maxDistance = 32;
+  orbit.maxPolarAngle = maxPolarAngle;
   orbit.update();
   let moved = true, cameraMove = null, orbiting = false, userControlled = false;
   orbit.addEventListener('change', () => { moved = true; notifyWake(); });
@@ -239,14 +248,46 @@ export function createCoralStage(host, options = {}) {
     const usable = Math.max(0.55, 1 - safeTopRatio - safeBottomRatio);
     const span = baseSpan / usable;
     const shift = ((safeBottomRatio - safeTopRatio) / 2) * span;
-    camera.top = span / 2 - shift; camera.bottom = -span / 2 - shift;
-    camera.right = span * aspect / 2; camera.left = -camera.right; camera.updateProjectionMatrix();
+    orthoCamera.top = span / 2 - shift; orthoCamera.bottom = -span / 2 - shift;
+    orthoCamera.right = span * aspect / 2; orthoCamera.left = -orthoCamera.right;
+    orthoCamera.updateProjectionMatrix();
+    perspCamera.aspect = aspect;
+    perspCamera.updateProjectionMatrix();
     dpr.value = Math.min(devicePixelRatio, 2); renderer.setPixelRatio(dpr.value);
     renderer.setSize(w, h, false);
     for (const c of noteCache) c.w = 0;
     moved = true;
     notifyWake();
   }
+  function setProjection(mode) {
+    const next = mode === 'perspective' ? 'perspective' : 'ortho';
+    if (next === projMode) return;
+    const prevCam = camera;
+    const nextCam = next === 'perspective' ? perspCamera : orthoCamera;
+    const dist = prevCam.position.distanceTo(orbit.target);
+    if (next === 'perspective') {
+      const visibleSpan = (orthoCamera.top - orthoCamera.bottom) / Math.max(0.25, orthoCamera.zoom);
+      const targetDist = clamp((visibleSpan / 2) / Math.tan(THREE.MathUtils.degToRad(perspCamera.fov / 2)), 3.5, 32);
+      const dir = prevCam.position.clone().sub(orbit.target).normalize();
+      nextCam.position.copy(orbit.target).addScaledVector(dir, targetDist);
+    } else {
+      const visibleSpan = 2 * dist * Math.tan(THREE.MathUtils.degToRad(perspCamera.fov / 2));
+      const baseSpan = orthoCamera.top - orthoCamera.bottom;
+      orthoCamera.zoom = clamp(baseSpan / Math.max(0.5, visibleSpan), orbit.minZoom, orbit.maxZoom);
+      orthoCamera.updateProjectionMatrix();
+      const baseDist = homeOffset.length();
+      const dir = prevCam.position.clone().sub(orbit.target).normalize();
+      nextCam.position.copy(orbit.target).addScaledVector(dir, baseDist);
+    }
+    nextCam.up.copy(prevCam.up);
+    projMode = next;
+    camera = nextCam;
+    orbit.object = camera;
+    orbit.update();
+    moved = true;
+    notifyWake();
+  }
+  function getProjection() { return projMode; }
   const observer = new ResizeObserver(resize); observer.observe(host); resize();
   let dprMedia = null;
   function onDprChange() { resize(); watchDpr(); }
@@ -264,7 +305,17 @@ export function createCoralStage(host, options = {}) {
       orbit.target.lerpVectors(m.fromTarget, m.toTarget, f);
       sphere.set(mix(m.current.radius, m.radius, f), mix(m.current.phi, m.phi, f), m.current.theta + f * m.theta);
       camera.position.setFromSpherical(sphere).add(orbit.target);
-      if (m.reset) { camera.zoom = mix(m.zoom, m.targetZoom ?? 1, f); camera.updateProjectionMatrix(); }
+      if (m.reset) {
+        if (camera.isOrthographicCamera) {
+          camera.zoom = mix(m.zoom, m.targetZoom ?? 1, f);
+          camera.updateProjectionMatrix();
+        } else {
+          camera.position.copy(orbit.target).addScaledVector(
+            camera.position.clone().sub(orbit.target).normalize(),
+            mix(m.current.radius, homeOffset.length(), f)
+          );
+        }
+      }
       if (u === 1) cameraMove = null;
       moved = true;
     }
@@ -478,6 +529,227 @@ export function createCoralStage(host, options = {}) {
     listen('pointerleave', () => hover(null));
     return () => { controller.abort(); picks.delete(controller); canvas.style.cursor = ''; };
   }
+  function surface({ nx = 44, nz = 28, xRange = [-2.6, 2.6], zRange = [-1.8, 1.8], parent = scene,
+    paint = null, gridLines = true, color = ink, darkColor = '#C8B9A6', opacity = 0.92 } = {}) {
+    const mat = paint ?? material({ preset: 'paper', space: 'world', contourStep: 0.25 });
+    mat.side = THREE.DoubleSide;
+    const vertCount = (nx + 1) * (nz + 1);
+    const geom = new THREE.BufferGeometry();
+    const posArr = new Float32Array(vertCount * 3);
+    const indices = [];
+    for (let iz = 0; iz <= nz; iz++) {
+      const vz = mix(zRange[0], zRange[1], iz / nz);
+      for (let ix = 0; ix <= nx; ix++) {
+        const vx = mix(xRange[0], xRange[1], ix / nx);
+        const k = (iz * (nx + 1) + ix) * 3;
+        posArr[k] = vx; posArr[k + 1] = 0; posArr[k + 2] = vz;
+        if (iz < nz && ix < nx) {
+          const a = iz * (nx + 1) + ix, b = a + 1, c = a + nx + 1, d = c + 1;
+          indices.push(a, c, b, b, c, d);
+        }
+      }
+    }
+    geom.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+    geom.setIndex(indices);
+    geom.computeVertexNormals();
+    const mesh = new THREE.Mesh(geom, mat);
+    parent.add(mesh);
+    let wire = null;
+    const lineSegs = [];
+    if (gridLines) {
+      for (let iz = 0; iz <= nz; iz += 4) {
+        for (let ix = 0; ix < nx; ix++) lineSegs.push(iz * (nx + 1) + ix, iz * (nx + 1) + ix + 1);
+      }
+      for (let ix = 0; ix <= nx; ix += 4) {
+        for (let iz = 0; iz < nz; iz++) lineSegs.push(iz * (nx + 1) + ix, (iz + 1) * (nx + 1) + ix);
+      }
+      const wGeom = new THREE.BufferGeometry();
+      wGeom.setAttribute('position', geom.attributes.position);
+      wGeom.setIndex(lineSegs);
+      const wMat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: opacity * 0.42 });
+      wMat.userData.theme = dark => wMat.color.set(dark ? darkColor : color);
+      wMat.userData.theme(Boolean(scene.userData.dark));
+      wire = new THREE.LineSegments(wGeom, wMat);
+      mesh.add(wire);
+    }
+    function update(heightFn) {
+      const attr = geom.attributes.position;
+      for (let iz = 0; iz <= nz; iz++) {
+        const z = mix(zRange[0], zRange[1], iz / nz);
+        for (let ix = 0; ix <= nx; ix++) {
+          const x = mix(xRange[0], xRange[1], ix / nx);
+          attr.setY(iz * (nx + 1) + ix, heightFn(x, z, ix / nx, iz / nz));
+        }
+      }
+      attr.needsUpdate = true;
+      geom.computeVertexNormals();
+      geom.computeBoundingBox();
+      geom.computeBoundingSphere();
+    }
+    return { mesh, wire, material: mat, update };
+  }
+  function ribbon({ segments = 96, parent = scene, color = coral, darkColor = paperDark.hatch,
+    opacity = 0.85, fillOpacity = 0.22 } = {}) {
+    const stripGeom = new THREE.BufferGeometry();
+    const stripPos = new Float32Array((segments + 1) * 2 * 3);
+    const stripIdx = [];
+    for (let i = 0; i < segments; i++) {
+      const a = 2 * i, b = a + 1, c = a + 2, d = a + 3;
+      stripIdx.push(a, c, b, b, c, d);
+    }
+    stripGeom.setAttribute('position', new THREE.BufferAttribute(stripPos, 3));
+    stripGeom.setIndex(stripIdx);
+    const stripMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: fillOpacity, side: THREE.DoubleSide, depthWrite: false });
+    stripMat.userData.theme = dark => stripMat.color.set(dark && color === coral ? darkColor : color);
+    stripMat.userData.theme(Boolean(scene.userData.dark));
+    const strip = new THREE.Mesh(stripGeom, stripMat);
+    strip.frustumCulled = false;
+    const edgeGeom = new THREE.BufferGeometry();
+    const edgePos = new Float32Array((segments + 1) * 3);
+    edgeGeom.setAttribute('position', new THREE.BufferAttribute(edgePos, 3));
+    const edgeMat = new THREE.LineBasicMaterial({ color, transparent: true, opacity });
+    edgeMat.userData.theme = dark => edgeMat.color.set(dark && color === coral ? darkColor : color);
+    edgeMat.userData.theme(Boolean(scene.userData.dark));
+    const lineObj = new THREE.Line(edgeGeom, edgeMat);
+    lineObj.frustumCulled = false;
+    parent.add(strip, lineObj);
+    function update(tipFn, baseFn = null, activeOpacity = opacity) {
+      stripMat.opacity = fillOpacity * activeOpacity;
+      edgeMat.opacity = activeOpacity;
+      strip.visible = lineObj.visible = activeOpacity > 0.002;
+      if (!strip.visible) return;
+      const sa = stripGeom.attributes.position;
+      const ea = edgeGeom.attributes.position;
+      for (let i = 0; i <= segments; i++) {
+        const u = i / segments;
+        const tip = tipFn(u, i);
+        const base = baseFn ? baseFn(u, i) : [tip[0], 0, tip[2]];
+        sa.setXYZ(2 * i, base[0], base[1], base[2]);
+        sa.setXYZ(2 * i + 1, tip[0], tip[1], tip[2]);
+        ea.setXYZ(i, tip[0], tip[1], tip[2]);
+      }
+      sa.needsUpdate = true;
+      ea.needsUpdate = true;
+      stripGeom.computeBoundingBox();
+      edgeGeom.computeBoundingBox();
+    }
+    return { strip, line: lineObj, update };
+  }
+  function clipPlane({ axis = 'x', initial = 0, size = [2.6, 2.4], parent = scene, color = coral } = {}) {
+    const normal = vec(axis === 'x' ? -1 : 0, axis === 'y' ? -1 : 0, axis === 'z' ? -1 : 0);
+    const plane = new THREE.Plane(normal, initial);
+    const frameGeom = new THREE.EdgesGeometry(new THREE.PlaneGeometry(size[0], size[1]));
+    const frameMat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.72 });
+    frameMat.userData.theme = dark => frameMat.color.set(dark ? paperDark.hatch : color);
+    frameMat.userData.theme(Boolean(scene.userData.dark));
+    const frame = new THREE.LineSegments(frameGeom, frameMat);
+    if (axis === 'x') frame.rotation.y = Math.PI / 2;
+    else if (axis === 'y') frame.rotation.x = Math.PI / 2;
+    const fillPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(size[0], size[1]),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false })
+    );
+    fillPlane.userData.theme = dark => fillPlane.material.color.set(dark ? paperDark.hatch : color);
+    fillPlane.userData.theme(Boolean(scene.userData.dark));
+    frame.add(fillPlane);
+    parent.add(frame);
+    function setPosition(val, visible = true) {
+      plane.constant = val;
+      frame.visible = visible;
+      if (axis === 'x') frame.position.x = val;
+      else if (axis === 'y') frame.position.y = val;
+      else frame.position.z = val;
+    }
+    setPosition(initial, true);
+    return { plane, frame, setPosition };
+  }
+  function dragHandle(mesh, { planeNormal = [0, 1, 0], planePoint = [0, 0, 0], onStart, onDrag, onEnd } = {}) {
+    const ray = new THREE.Raycaster(), pt = new THREE.Vector2();
+    const dragPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(vec(...planeNormal).normalize(), vec(...planePoint));
+    const hitVec = vec(0, 0, 0), startVec = vec(0, 0, 0);
+    let activeId = null;
+    const projectToPlane = e => {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      pt.set(2 * (e.clientX - rect.left) / rect.width - 1, 1 - 2 * (e.clientY - rect.top) / rect.height);
+      ray.setFromCamera(pt, camera);
+      return ray.ray.intersectPlane(dragPlane, hitVec) ? hitVec.clone() : null;
+    };
+    const isVisible = obj => {
+      for (let o = obj; o; o = o.parent) if (!o.visible) return false;
+      return true;
+    };
+    const onDown = e => {
+      if (e.button !== 0 || !isVisible(mesh)) return;
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      pt.set(2 * (e.clientX - rect.left) / rect.width - 1, 1 - 2 * (e.clientY - rect.top) / rect.height);
+      scene.updateMatrixWorld();
+      ray.setFromCamera(pt, camera);
+      if (!ray.intersectObject(mesh, true).length) return;
+      const hit = projectToPlane(e);
+      if (!hit) return;
+      activeId = e.pointerId;
+      startVec.copy(hit);
+      orbit.enabled = false;
+      canvas.style.cursor = 'grabbing';
+      canvas.setPointerCapture?.(activeId);
+      e.stopPropagation();
+      onStart?.(hit);
+      notifyWake();
+    };
+    const onMove = e => {
+      if (activeId !== e.pointerId) return;
+      const hit = projectToPlane(e);
+      if (hit) {
+        onDrag?.(hit, startVec);
+        notifyWake();
+      }
+    };
+    const onUp = e => {
+      if (activeId !== e.pointerId) return;
+      if (canvas.hasPointerCapture?.(activeId)) canvas.releasePointerCapture(activeId);
+      activeId = null;
+      orbit.enabled = true;
+      canvas.style.cursor = '';
+      onEnd?.();
+      notifyWake();
+    };
+    canvas.addEventListener('pointerdown', onDown, { capture: true, signal: stageAbort.signal });
+    window.addEventListener('pointermove', onMove, { signal: stageAbort.signal });
+    window.addEventListener('pointerup', onUp, { signal: stageAbort.signal });
+    window.addEventListener('pointercancel', onUp, { signal: stageAbort.signal });
+    return () => {
+      canvas.removeEventListener('pointerdown', onDown, { capture: true });
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }
+  function measure3D() {
+    scene.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    const tmp = new THREE.Box3();
+    scene.traverse(obj => {
+      if (!obj.visible || obj === grid || obj.geometry === shadowGeo) return;
+      if (obj.isMesh && obj.geometry) {
+        if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+        if (obj.geometry.boundingBox && !obj.geometry.boundingBox.isEmpty()) {
+          tmp.copy(obj.geometry.boundingBox).applyMatrix4(obj.matrixWorld);
+          box.union(tmp);
+        }
+      }
+    });
+    if (box.isEmpty()) return { spanX: 0, spanY: 0, spanZ: 0, aspect3D: 0, projection: projMode };
+    const size = box.getSize(new THREE.Vector3());
+    return {
+      spanX: Number(size.x.toFixed(3)),
+      spanY: Number(size.y.toFixed(3)),
+      spanZ: Number(size.z.toFixed(3)),
+      aspect3D: Number((size.y / Math.max(1e-4, Math.hypot(size.x, size.z))).toFixed(3)),
+      projection: projMode,
+    };
+  }
   function render() { renderer.render(scene, camera); }
   function theme(dark) {
     scene.userData.dark = dark;
@@ -506,9 +778,10 @@ export function createCoralStage(host, options = {}) {
     picks.forEach(controller => controller.abort());
   }
   return {
-    scene, camera, renderer, canvas, orbit, dpr, line, ghostFill, ghostEdge, grid,
-    material, arc, carrier, bar, pick, projectNotes,
-    solid, dropShadow, view, focusOn, setCamera, getCamera, stepCamera, projectNote, render, theme, dispose,
+    get scene() { return scene; }, get camera() { return camera; }, renderer, canvas, orbit, dpr, line, ghostFill, ghostEdge, grid,
+    material, arc, carrier, bar, surface, ribbon, clipPlane, dragHandle, pick, projectNotes,
+    solid, dropShadow, view, focusOn, setCamera, getCamera, setProjection, getProjection, measure3D, allowPerspective,
+    stepCamera, projectNote, render, theme, dispose,
     onNeedFrame: onNeedFrameSubscribe,
     get cameraMoving() { return cameraMove !== null; },
     get active() { return cameraMove !== null || orbiting || moved; },
@@ -516,21 +789,43 @@ export function createCoralStage(host, options = {}) {
   };
 }
 
-function printFill(dpr) {
+function printFill(dpr, { space = 'screen', contourStep = 0 } = {}) {
+  const worldSpace = space === 'world';
   return new THREE.ShaderMaterial({
-    transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+    transparent: true, clipping: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
     uniforms: { cap: { value: new THREE.Color() }, side: { value: new THREE.Color() },
       ink: { value: new THREE.Color(ink) }, hatch: { value: new THREE.Color() },
-      alpha: { value: 1 }, dpr },
+      alpha: { value: 1 }, contourStep: { value: contourStep }, dpr },
     vertexShader: `varying vec3 nEye;
-      void main(){ nEye = normalMatrix * normal;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-    fragmentShader: `varying vec3 nEye; uniform vec3 cap, side, ink, hatch; uniform float dpr, alpha;
-      void main(){ vec3 n = normalize(nEye);
+      ${worldSpace ? 'varying vec3 vWorldPos, vWorldNorm;' : ''}
+      #include <clipping_planes_pars_vertex>
+      void main(){
+        nEye = normalMatrix * normal;
+        ${worldSpace ? 'vec4 wp = modelMatrix * vec4(position, 1.); vWorldPos = wp.xyz; vWorldNorm = normalize(mat3(modelMatrix) * normal);' : ''}
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <clipping_planes_vertex>
+      }`,
+    fragmentShader: `varying vec3 nEye; uniform vec3 cap, side, ink, hatch; uniform float dpr, alpha, contourStep;
+      ${worldSpace ? 'varying vec3 vWorldPos, vWorldNorm;' : ''}
+      #include <clipping_planes_pars_fragment>
+      void main(){
+        #include <clipping_planes_fragment>
+        vec3 n = normalize(nEye);
+        ${worldSpace ? `
+        vec3 wn = abs(normalize(vWorldNorm));
+        float u = wn.y > 0.6 ? (vWorldPos.x - vWorldPos.z) : (wn.x > wn.z ? (vWorldPos.z - vWorldPos.y) : (vWorldPos.x - vWorldPos.y));
+        float d = abs(fract(u * 4.5 + 0.5) - 0.5) * 6.;
+        float line = 1. - smoothstep(.36, .85, d);
+        float cLine = contourStep > 0. ? (1. - smoothstep(.04, .10, abs(fract(vWorldPos.y / contourStep + .5) - .5))) : 0.;
+        vec3 wall = mix(ink, mix(side, hatch, max(line * 0.72, cLine * 0.85)), smoothstep(-.18, .12, n.x));
+        vec3 c = mix(wall, mix(cap, hatch, cLine * 0.65), smoothstep(.55, .72, (n * mat3(viewMatrix)).y));
+        ` : `
         float d = abs(fract((gl_FragCoord.x-gl_FragCoord.y)*0.7071/(6.*dpr)+0.5)-0.5)*6.;
         float line = 1.-smoothstep(.32,.32+.95/dpr,d);
         vec3 wall = mix(ink, mix(side,hatch,line), smoothstep(-.056,-.044,n.x));
         vec3 c = mix(wall,cap,smoothstep(.624,.636,(n * mat3(viewMatrix)).y));
+        `}
         gl_FragColor = vec4(c,alpha);
         #include <colorspace_fragment>
       }`,
@@ -916,9 +1211,11 @@ export function mountCoralBook(root, spec) {
   const $ = q => root.querySelector(q);
   $('.cb-cover h1').textContent = spec.title;
   let hoveredState = -1, selectedState = -1;
+  let apiRef = null;
   const reader = $('.cb-reader'), pane = $('.cb-viewport'), stage = spec.createStage(pane, {
     onHoverState(index) { hoveredState = index; syncSelection(); },
     onSelectState(index) { selectedState = index; syncSelection(); },
+    onParamChange(patch) { apiRef?.setParams(patch); },
   });
   const urlSearch = new URLSearchParams(window.location.search);
   try {
@@ -1230,6 +1527,15 @@ export function mountCoralBook(root, spec) {
     cameraButtons.set(name, b);
   }
   syncCameraButtons('等轴');
+  if (stage.board.stage?.allowPerspective) {
+    const perspBtn = button($('.cb-cameras'), '透视', () => {
+      const next = stage.board.stage.getProjection() === 'perspective' ? 'ortho' : 'perspective';
+      stage.board.stage.setProjection(next);
+      perspBtn.setAttribute('aria-pressed', String(next === 'perspective'));
+      schedule();
+    });
+    perspBtn.setAttribute('aria-pressed', String(stage.board.stage.getProjection() === 'perspective'));
+  }
   on(pane.querySelector('canvas'), 'pointerdown', () => syncCameraButtons(''));
   const tickCount = Math.max(1, (spec.tickLabels?.length - 1) || Math.min(12, Math.ceil(stage.duration)));
   const ticks = Array.from({ length: tickCount + 1 }, (_, k) => {
@@ -1424,6 +1730,7 @@ export function mountCoralBook(root, spec) {
       stage.dispose(); root.replaceChildren(); root.classList.remove('cb'); delete root.dataset.theme;
     },
   };
+  apiRef = api;
   binding = spec.bind?.(reader,api);
   binding?.refresh?.(stage.snapshot, { ghost, baseline: stage.baselineSnapshot });
   renderConditions();
@@ -1527,6 +1834,7 @@ export function mountCoralBook(root, spec) {
       setGhost: v => api.setGhost(v),
       setTheme: v => api.setTheme(v),
       view: v => api.view(v),
+      get3DMetrics: () => stage.board.stage?.measure3D?.() ?? null,
     };
     typesetDone.then(() => {
       if (window.__dimensify?.api === api) {

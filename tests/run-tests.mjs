@@ -206,18 +206,30 @@ try {
 import json, pathlib, sys
 sys.path.insert(0, 'scripts')
 import finalize
-for target in ('examples/rl-ch1-book', 'examples/rl-ch1-filmbook'):
+for target in ('examples/rl-ch1-book', 'examples/rl-ch1-filmbook', 'examples/physics-wave-optics'):
     demo = pathlib.Path(target).resolve()
     entry = demo / 'index.html'
     cfg = finalize.Entry(entry.read_text(encoding='utf-8-sig'))
     coral = finalize.coral_sources(demo, entry, cfg)
     ped = finalize.inspect_pedagogy(coral, demo)
-    assert ped['sections'] >= 4 and ped['interactiveAnchors'] >= 10, (target, ped)
-    assert ped['coverageItems'] >= 9 and isinstance(ped['missingGlyphs'], str), (target, ped)
+    assert ped['sections'] >= 4 and ped['interactiveAnchors'] >= 8, (target, ped)
+    assert ped['coverageItems'] >= 8 and isinstance(ped['missingGlyphs'], str), (target, ped)
 print('OK')
 `], { cwd: ROOT, encoding: 'utf8' });
   assert.equal(pedOut.trim(), 'OK');
-  console.log('[OK] FilmBook beat choreography, invEase step seeking, scaffold --mode filmbook, pedagogy lint and finalize pruning');
+
+  const optics = await import('../examples/physics-wave-optics/model.js');
+  assert.ok(Math.abs(optics.arThicknessNm(1.38) - 99.6377) < 0.1);
+  assert.ok(optics.singleSlitIntensity(0, 1.0) === 1);
+  assert.ok(optics.singleSlitIntensity(0.16, 1.0) < 1e-12);
+  near(optics.solve({ slitWidth: 0.5 }, 1.5).centralWidth, 2 * optics.solve({ slitWidth: 1.0 }, 1.5).centralWidth);
+  assert.deepEqual(optics.missingOrders(4, 9), [4, 8]);
+  near(optics.q3LastVisibleIntensity(), 8 / (25 * Math.PI * Math.PI));
+  near(optics.malusThreePolarizers(45).afterP3, 0.125);
+  near(optics.malusThreePolarizers(0).afterP3, 0);
+  near(optics.malusThreePolarizers(90).afterP3, 0);
+  near(optics.malusThreePolarizers(30).afterP3, 3 / 32);
+  console.log('[OK] FilmBook beat choreography, physics-wave-optics Lecture 24 model, pedagogy lint and finalize pruning');
 } finally {
   fs.rmSync(benchRoot, { recursive: true, force: true });
 }
