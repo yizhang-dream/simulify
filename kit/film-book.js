@@ -22,7 +22,7 @@ function createMicroSfx() {
     return ctx;
   }
   function trigger(kind) {
-    if (!enabled) return;
+    if (!enabled || (typeof document !== 'undefined' && document.hidden)) return;
     const ac = ensure();
     if (!ac || ac.state !== 'running') return;
     const now = ac.currentTime;
@@ -184,8 +184,8 @@ export function mountFilmBook(root, spec) {
           </div>
           <div class="fb-controls">
             <button type="button" class="fb-play" aria-pressed="false">▶ 播放</button>
-            <button type="button" class="fb-prev" title="上一幕">⏮</button>
-            <button type="button" class="fb-next" title="下一幕">⏭</button>
+            <button type="button" class="fb-prev" aria-label="上一幕" title="上一幕">⏮</button>
+            <button type="button" class="fb-next" aria-label="下一幕" title="下一幕">⏭</button>
             <select class="fb-speed" aria-label="播放速度">
               <option value="0.5">0.5×</option>
               <option value="1" selected>1×</option>
@@ -448,8 +448,11 @@ export function mountFilmBook(root, spec) {
       targetEl = column.querySelector(`section[data-section="${beat.section}"]`);
     }
     for (let i = 0; i < segEls.length; i++) {
-      segEls[i].classList.toggle('is-current', i === beat.index);
-      chapterBtns[i].classList.toggle('is-current', i === beat.index);
+      const current = i === beat.index;
+      segEls[i].classList.toggle('is-current', current);
+      chapterBtns[i].classList.toggle('is-current', current);
+      if (current) chapterBtns[i].setAttribute('aria-current', 'step');
+      else chapterBtns[i].removeAttribute('aria-current');
     }
     if (followColumn && !skipScroll && !captureMode && targetEl && !collapsed) {
       const colRect = column.getBoundingClientRect();
@@ -457,7 +460,8 @@ export function mountFilmBook(root, spec) {
       const outOfView = elRect.top < colRect.top + 16 || elRect.bottom > colRect.bottom - 24;
       if (outOfView) {
         const nextTop = column.scrollTop + (elRect.top - colRect.top) - 36;
-        column.scrollTo({ top: Math.max(0, nextTop), behavior: playing ? 'smooth' : 'auto' });
+        const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        column.scrollTo({ top: Math.max(0, nextTop), behavior: playing && !reduced ? 'smooth' : 'auto' });
       }
     }
   }
@@ -646,6 +650,7 @@ export function mountFilmBook(root, spec) {
     if (!scrubbing) return;
     scrubbing = false;
     scrubber.classList.remove('is-scrubbing');
+    if (e.pointerType === 'touch') hoverTip.classList.remove('visible');
     if (scrubber.hasPointerCapture(e.pointerId)) scrubber.releasePointerCapture(e.pointerId);
   }
   on(scrubber, 'pointerup', stopScrub);
@@ -671,7 +676,8 @@ export function mountFilmBook(root, spec) {
   // ── Buttons & Keyboard ────────────────────────────────────────────────
   on(playBtn, 'click', () => setPlaying(!playing));
   on($('.fb-prev'), 'click', () => {
-    const idx = Math.max(0, activeBeatIndex - 1);
+    const cur = beats[activeBeatIndex];
+    const idx = cur && time - cur.start > 1.5 ? activeBeatIndex : Math.max(0, activeBeatIndex - 1);
     clearOverrides(false);
     renderAt(beats[idx].start, { fromUser: true });
   });
@@ -697,7 +703,9 @@ export function mountFilmBook(root, spec) {
     if (is169) delete viewport.dataset.aspect;
     else viewport.dataset.aspect = '16:9';
     aspectBtn.setAttribute('aria-pressed', String(!is169));
+    schedule();
   });
+  on(document, 'visibilitychange', () => { if (!document.hidden) lastRafNow = performance.now(); });
   on(themeBtn, 'click', () => {
     const target = isDark ? 'light' : 'dark';
     const sysDark = Boolean(mqlDark?.matches);

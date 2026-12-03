@@ -171,3 +171,10 @@ body:has(.cb) { margin: 0; }
 @media (max-height:550px) and (max-width:1079px) {
   .cb-layout { height:auto; }.cb-stage { height:380px; }.cb-reader { max-height:85vh; flex:auto; }
 }
+@media (prefers-reduced-motion: reduce) {
+  .cb *, .cb *::before, .cb *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

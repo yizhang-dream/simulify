@@ -3,6 +3,7 @@
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -297,6 +298,16 @@ def save_state(directory, codes):
     return count
 
 
+def prune_runs(storage, keep=3):
+    runs = sorted(
+        (p for p in storage.iterdir() if p.is_dir() and p.name.startswith("run-")),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    for old in runs[keep:]:
+        shutil.rmtree(old, ignore_errors=True)
+
+
 def clipped(value, length):
     value = " ".join(str(value).split())
     return value if len(value) <= length else value[:length - 1] + "…"
@@ -381,6 +392,7 @@ def main():
         if name == "shot" and artifacts:
             gates[-1]["artifacts"] = artifacts
     repeat = save_state(storage, codes)
+    prune_runs(storage, keep=3)
     report = {"version": VERSION, "dir": args.demo_dir.as_posix(), "ok": not codes, "gates": gates}
     if args.json:
         if repeat >= 3:

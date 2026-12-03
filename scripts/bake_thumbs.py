@@ -28,12 +28,12 @@ def main():
                 page = browser.new_page(viewport={'width': item['width'], 'height': item['height']},
                                         device_scale_factor=args.dpr)
                 page.goto(urljoin(f'http://127.0.0.1:{port}/', item['url']))
-                page.wait_for_function('window.__ready')
+                page.wait_for_function('window.__ready === true')
                 page.evaluate('document.fonts.ready')
                 page.evaluate('t => window.__dimensifyTest.seek(t)', item['t'])
                 page.evaluate('() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))')
-                png = page.locator('.cb-viewport canvas').screenshot(
-                    style='.cb-viewport > :not(canvas) { visibility: hidden !important }')
+                png = page.locator('.cb-viewport canvas, .fb-viewport canvas').first.screenshot(
+                    style='.cb-viewport > :not(canvas), .fb-viewport > :not(canvas) { visibility: hidden !important }')
                 if not coral_print_pixels(png, args.dpr)['passed']:
                     raise RuntimeError(f"No CoralBook print in {item['url']}")
                 target = root / item['out']

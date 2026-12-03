@@ -9,6 +9,8 @@ export const invEase = y => {
   const c = clamp(y, 0, 1);
   return 0.5 - Math.sin(Math.asin(1 - 2 * c) / 3);
 };
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 const ink = '#1C1B19', coral = '#E05A47', paper = '#FAF6EE';
 export const CORAL_PALETTE = Object.freeze({
   ink, coral, paper, hazardCap: '#693D36', hazardSide: '#5A3530', puckCap: '#ED836E',
@@ -113,6 +115,8 @@ export function createCoralStage(host, options = {}) {
   orbit.addEventListener('start', () => { cameraMove = null; orbiting = true; onOrbitStart?.(); notifyWake(); });
   orbit.addEventListener('end', () => { orbiting = false; notifyWake(); });
   canvas.addEventListener('wheel', () => notifyWake(), { passive: true, signal: stageAbort.signal });
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); }, { signal: stageAbort.signal });
+  canvas.addEventListener('webglcontextrestored', () => { resize(); notifyWake(); }, { signal: stageAbort.signal });
   const dpr = { value: 1 };
   const edgeCache = new WeakMap();
   const materials = new Set();
@@ -194,7 +198,8 @@ export function createCoralStage(host, options = {}) {
     if (name === '俯视') { dest.phi = .005; dest.theta = 0; }
     const delta = dest.theta - current.theta;
     cameraMove = {
-      start: performance.now(), current, fromTarget, toTarget: home.clone(),
+      start: performance.now(), duration: prefersReducedMotion() ? 0 : 450,
+      current, fromTarget, toTarget: home.clone(),
       radius: name === '复位' ? dest.radius : current.radius,
       phi: dest.phi, theta: Math.atan2(Math.sin(delta), Math.cos(delta)),
       zoom: camera.zoom, reset: name === '复位',
@@ -214,10 +219,19 @@ export function createCoralStage(host, options = {}) {
     notifyWake();
   }
   const observer = new ResizeObserver(resize); observer.observe(host); resize();
+  let dprMedia = null;
+  function onDprChange() { resize(); watchDpr(); }
+  function watchDpr() {
+    dprMedia?.removeEventListener('change', onDprChange);
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    dprMedia = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    dprMedia.addEventListener('change', onDprChange, { once: true });
+  }
+  watchDpr();
 
   function stepCamera(now) {
     if (cameraMove) {
-      const m = cameraMove, u = clamp((now - m.start) / 450, 0, 1), f = ease(u);
+      const m = cameraMove, u = m.duration <= 0 ? 1 : clamp((now - m.start) / m.duration, 0, 1), f = ease(u);
       orbit.target.lerpVectors(m.fromTarget, m.toTarget, f);
       sphere.set(mix(m.current.radius, m.radius, f), mix(m.current.phi, m.phi, f), m.current.theta + f * m.theta);
       camera.position.setFromSpherical(sphere).add(orbit.target);
@@ -415,6 +429,7 @@ export function createCoralStage(host, options = {}) {
   }
   function dispose() {
     stageAbort.abort(); observer.disconnect(); orbit.dispose(); wakeListeners.clear();
+    dprMedia?.removeEventListener('change', onDprChange); dprMedia = null;
     const assets = new Set([...materials, line, ghostFill, ghostEdge, shadowMap, shadowGeo]);
     scene.traverse(o => {
       if (o.geometry) assets.add(o.geometry);
@@ -738,8 +753,18 @@ export function mountCoralBook(root, spec) {
     frameId = requestAnimationFrame(tick);
   }
   const unsubWake = stage.board.stage?.onNeedFrame?.(schedule);
+  let paneObserver = null;
+  if (!unsubWake) {
+    on(pane, 'pointerdown', schedule);
+    on(pane, 'pointermove', e => { if (e.buttons) schedule(); });
+    on(pane, 'wheel', schedule, { passive: true });
+    paneObserver = new ResizeObserver(schedule);
+    paneObserver.observe(pane);
+  }
+  on(document, 'visibilitychange', () => { if (!document.hidden) lastTime = performance.now(); });
   function morph(duration = 450) {
-    if (previous) transition = { from:previous, start:performance.now(), duration };
+    const ms = prefersReducedMotion() ? 0 : duration;
+    if (previous && ms > 0) transition = { from:previous, start:performance.now(), duration: ms };
     dirty = true;
     schedule();
   }
@@ -773,7 +798,16 @@ export function mountCoralBook(root, spec) {
     schedule();
   }
   function travel(value, auto, end = stage.duration) {
-    morph(); action = null; clearSelection(); setPlaying(false); stopAt = end;
+    morph(); action = null; clearSelection(); stopAt = end;
+    if (prefersReducedMotion()) {
+      time = clamp(value, 0, stage.duration);
+      seek = null;
+      setPlaying(auto);
+      dirty = true;
+      schedule();
+      return;
+    }
+    setPlaying(false);
     seek = {from:time,to:value,start:performance.now(),auto};
     schedule();
   }
@@ -783,6 +817,8 @@ export function mountCoralBook(root, spec) {
   }
   function setTheme(value) {
     dark = value === true || value === 'dark'; root.dataset.theme = dark ? 'dark' : 'light';
+    const metaScheme = document.querySelector('meta[name="color-scheme"]');
+    if (metaScheme) metaScheme.content = dark ? 'dark' : 'light';
     $('.cb-theme').setAttribute('aria-pressed',dark);
     $('.cb-theme').setAttribute('aria-label',dark ? '切换浅色主题' : '切换深色主题');
     stage.board.theme(dark); dirty = true;
@@ -835,7 +871,7 @@ export function mountCoralBook(root, spec) {
     for (const [k, b] of cameraButtons) b.setAttribute('aria-pressed', k === activeView ? 'true' : 'false');
   }
   for (const name of ['等轴','正视','俯视','复位']) {
-    const b = button($('.cb-cameras'),name,() => { stage.board.view(name); syncCameraButtons(name); });
+    const b = button($('.cb-cameras'),name,() => { stage.board.view(name); syncCameraButtons(name); schedule(); });
     cameraButtons.set(name, b);
   }
   syncCameraButtons('等轴');
@@ -867,9 +903,10 @@ export function mountCoralBook(root, spec) {
   const api = {
     demoAction, setTime, setGhost, setTheme,
     play: () => setPlaying(true), pause: () => setPlaying(false),
-    view: name => { stage.board.view(name); syncCameraButtons(name); },
+    view: name => { stage.board.view(name); syncCameraButtons(name); schedule(); },
     get time() { return time; }, get frame() { return previous; }, get snapshot() { return stage.snapshot; },
     get playing() { return playing; }, get duration() { return stage.duration; },
+    get action() { return action ? { ...action } : null; },
     select(i) { hoveredState = -1; selectedState = i; syncSelection(); },
     previewAt(value) {
       if (!action && !seek && time === value && !playing) return;
@@ -886,13 +923,13 @@ export function mountCoralBook(root, spec) {
       if (action && stage.allows && !stage.allows(action.from,action.action)) travel(time,false);
     },
     dispose() {
-      disposed = true; cancelAnimationFrame(frameId); frameId = 0; unsubWake?.(); observer.disconnect(); controller.abort();
+      disposed = true; cancelAnimationFrame(frameId); frameId = 0; unsubWake?.(); paneObserver?.disconnect(); observer.disconnect(); controller.abort();
       if (window.__dimensifyTest?.api === api) {
         delete window.__dimensifyTest;
         delete window.__dimensify;
         window.__ready = false;
       }
-      stage.dispose(); root.replaceChildren(); root.classList.remove('cb');
+      stage.dispose(); root.replaceChildren(); root.classList.remove('cb'); delete root.dataset.theme;
     },
   };
   binding = spec.bind?.(reader,api); binding?.refresh?.(stage.snapshot);
@@ -900,7 +937,7 @@ export function mountCoralBook(root, spec) {
   function tick(now) {
     if (disposed) return;
     frameId = 0;
-    const dt = Math.max(0,now-lastTime)/1000; lastTime = now;
+    const dt = Math.min(0.1, Math.max(0, now - lastTime) / 1000); lastTime = now;
     if (deferred && !blocked()) guide();
     if (seek) {
       const f = clamp((now-seek.start)/450,0,1);

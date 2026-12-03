@@ -169,7 +169,29 @@ try {
   const filmStageSrc = fs.readFileSync(filmStagePath, 'utf8');
   expectGate('lint/coral-style', filmStageSrc + '\nMeshStandardMaterial', filmStagePath, filmBookTarget);
   expectGate('lint/coral-style', filmHtml.replace('film-book.css', 'other.css'), filmHtmlPath, filmBookTarget);
-  console.log('[OK] FilmBook beat choreography, invEase step seeking and FilmBook lint checks');
+
+  const filmScaffold = path.join(benchRoot, 'film-scaffold');
+  execFileSync(python, ['-B', 'scripts/new_bench.py', filmScaffold, '--mode', 'filmbook', '--title', '影片脚手架测试', '--with-vendor'], {
+    cwd: ROOT, env: { ...process.env, npm_config_offline: 'true' },
+  });
+  for (const rel of ['index.html', 'book.js', 'stage.js', 'kit/film-book.js', 'kit/film-book.css', 'kit/coral-book-4d.js', 'vendor/three/three.module.js']) {
+    assert.ok(fs.existsSync(path.join(filmScaffold, rel)), `missing ${rel}`);
+  }
+  for (const file of ['book.js', 'stage.js']) {
+    execFileSync(process.execPath, ['--input-type=module', '--check'], { input: fs.readFileSync(path.join(filmScaffold, file), 'utf8') });
+  }
+  const scaffoldStagePath = path.join(filmScaffold, 'stage.js');
+  const scaffoldStageMod = await import(pathToFileURL(scaffoldStagePath));
+  assert.ok(Math.abs(scaffoldStageMod.evaluateStep(1.46, { rate: 0.7 }, true).deckMass + scaffoldStageMod.evaluateStep(1.46, { rate: 0.7 }, true).airborne - 1) < 1e-12);
+  expectGate('lint/coral-style', fs.readFileSync(scaffoldStagePath, 'utf8') + '\nMeshStandardMaterial', scaffoldStagePath, filmScaffold);
+
+  const finalizeDir = path.join(coralBookTarget, '.finalize');
+  fs.mkdirSync(finalizeDir, { recursive: true });
+  for (let i = 0; i < 5; i++) fs.mkdirSync(path.join(finalizeDir, `run-old-${i}`), { recursive: true });
+  expectGate('lint/coral-style', stageSource + '\nMeshStandardMaterial', stageFile, coralBookTarget);
+  const remainingRuns = fs.readdirSync(finalizeDir).filter(n => n.startsWith('run-'));
+  assert.ok(remainingRuns.length <= 3, `expected <= 3 run dirs, got ${remainingRuns.length}`);
+  console.log('[OK] FilmBook beat choreography, invEase step seeking, scaffold --mode filmbook and finalize pruning');
 } finally {
   fs.rmSync(benchRoot, { recursive: true, force: true });
 }

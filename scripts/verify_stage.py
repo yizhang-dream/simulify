@@ -404,6 +404,16 @@ def check_filmbook(page, shot, primary, dpr, errors, url, ctx):
             require(page.locator('.fb').get_attribute('data-collapsed') == 'true', 'collapse column')
             page.locator('.fb-toggle-col').click()
             require(page.locator('.fb').get_attribute('data-collapsed') == 'false', 'expand column')
+            page.locator('.fb-aspect-btn').click()
+            page.evaluate('() => new Promise(r => requestAnimationFrame(r))')
+            aspect = page.evaluate("""() => {
+              const s = document.querySelector('.fb-viewport-shell')?.getBoundingClientRect();
+              const v = document.querySelector('.fb-viewport')?.getBoundingClientRect();
+              return s && v ? { ratio: v.width / Math.max(1, v.height), vw: v.width, vh: v.height, sw: s.width, sh: s.height } : null;
+            }""")
+            require(aspect and abs(aspect['ratio'] - 16 / 9) < 0.03 and aspect['vw'] <= aspect['sw'] + 1 and aspect['vh'] <= aspect['sh'] + 1,
+                    '16:9 viewport aspect ratio')
+            page.locator('.fb-aspect-btn').click()
             sep = '&' if '?' in url else '?'
             cap_page = ctx.new_page()
             try:

@@ -82,9 +82,18 @@ export const book = {
   bind(reader, api) {
     const buttons = selector => [...reader.querySelectorAll(selector)];
     const sliders = buttons('[data-param]');
-    function inspect(button) {
+    let pinnedState = -1;
+    function inspect(button, pin = false) {
       if (button.disabled) return;
-      if (button.dataset.state !== undefined) api.select(+button.dataset.state);
+      if (button.dataset.state !== undefined) {
+        const idx = +button.dataset.state;
+        if (pin) {
+          pinnedState = pinnedState === idx ? -1 : idx;
+          api.select(pinnedState);
+        } else {
+          api.select(idx);
+        }
+      }
       if (button.dataset.cell) {
         const [i, j] = button.dataset.cell.split(',').map(Number);
         api.demoAction(i + 1, j + 1);
@@ -94,11 +103,17 @@ export const book = {
     }
     reader.onpointerover = e => {
       const b = e.target.closest('[data-cell],[data-state]');
-      if (b && !b.contains(e.relatedTarget) && e.pointerType === 'mouse') inspect(b);
+      if (b && !b.contains(e.relatedTarget) && e.pointerType === 'mouse') inspect(b, false);
+    };
+    reader.onpointerout = e => {
+      const b = e.target.closest('[data-state]');
+      if (b && !b.contains(e.relatedTarget) && e.pointerType === 'mouse') {
+        api.select(pinnedState);
+      }
     };
     reader.onclick = e => {
       const b = e.target.closest('button');
-      if (b?.hasAttribute('data-state') || b?.hasAttribute('data-cell')) inspect(b);
+      if (b?.hasAttribute('data-state') || b?.hasAttribute('data-cell')) inspect(b, true);
       else if (b?.dataset.mode) api.setParams({ forbiddenMode: b.dataset.mode });
       else if (b?.hasAttribute('data-wind')) {
         if (!api.snapshot.windProb) api.setParams({ windProb: .35 });
@@ -159,6 +174,9 @@ export const book = {
         stateButtons.forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.state) === index));
       },
       time(t) {
+        if (!api.action) {
+          buttons('[data-cell].inspected').forEach(b => b.classList.remove('inspected'));
+        }
         if (inspectedState >= 0 && api.frame) {
           const mass = api.frame.tiles[inspectedState].mass;
           stateMass.value = states[inspectedState] + ' · 柱中概率 ' + Number(mass.toPrecision(15));

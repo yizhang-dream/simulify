@@ -122,12 +122,16 @@ export function createStage(host, handlers = {}) {
   });
 
   const board = {
+    stage,
     get cameraMoving() { return stage.cameraMoving; },
+    get active() { return stage.active; },
     view: name => stage.view(name),
+    setCamera: pose => stage.setCamera(pose),
+    getCamera: () => stage.getCamera(),
     theme: dark => stage.theme(dark),
     draw(frame, now, changed) {
       const moved = stage.stepCamera(now);
-      if (!changed && !moved) return;
+      if (!changed && !moved) return false;
       tiles.forEach((t, i) => {
         const m = frame.mass[i], b = frame.base[i];
         t.group.position.y = i > 0 && frame.loads[i - 1] > 0 ? frame.dip : 0;
@@ -150,6 +154,7 @@ export function createStage(host, handlers = {}) {
       }
       notes.push({ pos: frame.notePos, text: frame.note, alpha: frame.noteAlpha });
       stage.projectNotes(notes);
+      return true;
     },
   };
 
@@ -214,7 +219,12 @@ export const book = {
       if (row) api.goToStep(row.sectionRowIndex);
     });
     const chips = [...reader.querySelectorAll('[data-state]')];
-    for (const chip of chips) chip.onclick = () => api.select(Number(chip.dataset.state));
+    let pinned = -1;
+    for (const chip of chips) chip.onclick = () => {
+      const idx = Number(chip.dataset.state);
+      pinned = pinned === idx ? -1 : idx;
+      api.select(pinned);
+    };
     let prev = -1;
     return {
       state(index) {
@@ -291,10 +301,219 @@ def make_book_html(title, kit, vendor, *, katex=True):
 """
 
 
+def make_filmbook_html(title, kit, vendor, *, katex=True):
+    title_html = escape(title)
+    imports_map = {"three": f"{vendor}/three/three.module.js"}
+    katex_link = ""
+    if katex:
+        imports_map["katex"] = f"{kit}/katex/katex.mjs"
+        katex_link = f'\n  <link rel="stylesheet" href="{kit}/katex/katex.min.css">'
+    imports = json.dumps({"imports": imports_map}, indent=2)
+    return f"""<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{title_html} · Dimensify FilmBook</title>
+  <link rel="icon" href="data:,">{katex_link}
+  <link rel="stylesheet" href="{kit}/film-book.css">
+  <script type="importmap">{imports}</script>
+</head>
+<body>
+  <main id="app"></main>
+  <script type="module">
+    import {{ mountFilmBook }} from '{kit}/film-book.js';
+    import {{ filmBook }} from './book.js';
+    window.filmBook = mountFilmBook(document.querySelector('#app'), filmBook);
+  </script>
+</body>
+</html>
+"""
+
+
+FILMBOOK_STAGE = BOOK_STAGE.replace(
+    "export function createStage(host, handlers = {}) {",
+    "export function createCoralThreeStage(host, handlers = {}) {",
+) + """
+export function createFilmStage(host, handlers = {}) {
+  const inner = createCoralThreeStage(host, handlers);
+  let lastFrame = null;
+  let lastKey = '';
+  function keyOf(params) {
+    return Number(params.rate ?? DEFAULTS.rate).toFixed(4);
+  }
+  return {
+    get snapshot() { return inner.snapshot; },
+    get cameraMoving() { return inner.board.cameraMoving; },
+    get active() { return inner.board.active; },
+    onNeedFrame(fn) { return inner.board.stage.onNeedFrame(fn); },
+    renderFrame({ time = 0, params = {}, ghost = false, selected = -1, camera = null, now = performance.now() }) {
+      const k = keyOf(params);
+      if (k !== lastKey) {
+        inner.setParams({ rate: Number(params.rate ?? DEFAULTS.rate) });
+        lastKey = k;
+      }
+      inner.select(selected);
+      const frame = inner.evaluate(time, null, ghost);
+      lastFrame = frame;
+      if (camera) inner.board.setCamera(camera);
+      inner.board.draw(frame, now, true);
+      return frame;
+    },
+    stepIdle(now) { return Boolean(lastFrame && inner.board.draw(lastFrame, now, false)); },
+    view(name) { inner.board.view(name); },
+    setTheme(dark) { inner.board.theme(dark); },
+    dispose() { inner.dispose(); },
+  };
+}
+"""
+
+
+FILMBOOK_CONTENT = r"""import { ramp } from 'KIT_PATH/coral-book-4d.js';
+import { createFilmStage } from './stage.js';
+
+const mix = (a, b, t) => a + (b - a) * t;
+const HOME_CAM = { target: [0, 0.35, 0], phi: 0.996, theta: 0.583, zoom: 1.0 };
+
+function beatBlock(id, tag, body) {
+  return `<div class="fb-beat-block" data-beat="${id}">
+    <div class="fb-beat-bar"><span class="fb-beat-tag">${tag}</span>
+    <button type="button" class="fb-play-beat" data-jump-beat="${id}">▶ 演这一幕</button></div>${body}</div>`;
+}
+
+export const filmBook = {
+  title: TITLE_JSON,
+  breadcrumb: '第 1 章 · 交互活影片',
+  source: '初始条件　A = 1，B = 0，C = 0',
+  intro: '一份质量从 A 出发，每一步都有一部分向右转移。按下播放，观察质量如何依次流过 B 与 C。',
+  createStage: createFilmStage,
+  beats: [
+    {
+      id: 'setup', section: 'setup', shortTitle: '初始结构', title: '三节点与初始质量', duration: 5,
+      direct(p) {
+        const orbit = ramp(p, 0, 1);
+        return {
+          modelTime: 0,
+          params: { rate: 0.7 },
+          selected: p > 0.1 ? 0 : -1,
+          camera: { ...HOME_CAM, theta: mix(0.32, HOME_CAM.theta, orbit), zoom: mix(0.95, 1.04, orbit) },
+          overlay: {
+            formula: String.raw`d_0 = (1, 0, 0),\quad r = 0.70`,
+            caption: '全部初始份额集中于节点 A；每步把比例 r 向右传给相邻节点',
+          },
+        };
+      },
+    },
+    {
+      id: 'rate-sweep', section: 'setup', shortTitle: '参数对比', title: '调节传递率 r 与鬼影对照', duration: 6,
+      direct(p) {
+        const r = Number(mix(0.7, 0.35, ramp(p, 0.15, 0.75)).toFixed(2));
+        return {
+          modelTime: mix(0, 1, ramp(p, 0.05, 0.85)),
+          params: { rate: r },
+          ghost: true,
+          camera: { ...HOME_CAM, phi: mix(HOME_CAM.phi, 0.84, ramp(p, 0, 0.5)), zoom: 1.06 },
+          overlay: {
+            formula: String.raw`d_{k+1}(B)=r\,d_k(A)+(1-r)\,d_k(B),\quad r=${r.toFixed(2)}`,
+            caption: '开启 4D 鬼影对比，可在同一时刻对照 r = 0.70 基线与当前参数分叉',
+          },
+        };
+      },
+    },
+    {
+      id: 'two-step', section: 'flow', shortTitle: '两步展开', title: '两步转移与四拍因果', duration: 7,
+      direct(p) {
+        const t = mix(0, 2, ramp(p, 0.05, 0.95));
+        return {
+          modelTime: t,
+          params: { rate: 0.7 },
+          ghost: false,
+          camera: { ...HOME_CAM, phi: mix(0.84, HOME_CAM.phi, ramp(p, 0, 0.3)), theta: mix(HOME_CAM.theta, 0.45, ramp(p, 0, 1)) },
+          overlay: {
+            formula: String.raw`d_2(B)=2r(1-r),\quad d_2(C)=r^2`,
+            caption: '先展开弧线、再跃迁飞行、落地回弹后增长柱体——总份额始终守恒为 1',
+          },
+        };
+      },
+    },
+  ],
+  sections: [
+    {
+      id: 'setup', number: '1.1', title: '结构与变量定义',
+      html: [
+        beatBlock('setup', '幕 01 · 00:00–00:05', String.raw`<p>用向量 \(d_k=(d_k(A), d_k(B), d_k(C))\) 表示第 \(k\) 拍三个节点承载的份额。</p>
+        <p class="cb-chips"><button type="button" class="cb-chip" data-state="0">A</button><button type="button" class="cb-chip" data-state="1">B</button><button type="button" class="cb-chip" data-state="2">C</button></p>`),
+        beatBlock('rate-sweep', '幕 02 · 00:05–00:11', String.raw`<aside class="cb-definition"><strong>定义 1.1　单步转移比例</strong>
+        \[d_{k+1}(B)=r\,d_k(A)+(1-r)\,d_k(B),\qquad r\in[0.1,1].\]
+        <p>拖动滑块 <label class="cb-slider">传递率 r <input data-param="rate" type="range" min="0.1" max="1" step="0.05" value="0.7"><output>0.70</output></label> 可手动接管舞台对比基线。</p></aside>`),
+      ].join(''),
+    },
+    {
+      id: 'flow', number: '1.2', title: '四拍时间过程与数值核验',
+      html: beatBlock('two-step', '幕 03 · 00:11–00:18', String.raw`<p>当 \(r=2/3\) 时，\(d_2(B)=2r(1-r)\) 与 \(d_2(C)=r^2\) 相等。</p>
+      <div class="cb-table" role="region" aria-labelledby="distribution-caption" tabindex="0"><table data-table="distribution"><caption id="distribution-caption">表 1.1　各步分布</caption>
+      <thead><tr><th>步数</th><th>A</th><th>B</th><th>C</th></tr></thead>
+      <tbody><tr><th>k = 0</th><td></td><td></td><td></td></tr><tr><th>k = 1</th><td></td><td></td><td></td></tr><tr><th>k = 2</th><td></td><td></td><td></td></tr></tbody></table></div>`),
+    },
+  ],
+  bind(column, api) {
+    const rows = [...column.querySelectorAll('[data-table="distribution"] tbody tr')];
+    const slider = column.querySelector('[data-param="rate"]');
+    const chips = [...column.querySelectorAll('[data-state]')];
+    let pinned = -1, prev = -1, lastSnap = null;
+    column.addEventListener('input', e => {
+      if (e.target === slider) {
+        const val = Number(slider.value);
+        slider.nextElementSibling.value = val.toFixed(2);
+        api.overrideParams({ rate: val });
+        api.overrideGhost(true);
+      }
+    });
+    column.addEventListener('click', e => {
+      const chip = e.target.closest('[data-state]');
+      if (chip) {
+        const idx = Number(chip.dataset.state);
+        pinned = pinned === idx ? -1 : idx;
+        api.selectState(pinned);
+        return;
+      }
+      const row = e.target.closest('[data-table="distribution"] tbody tr');
+      if (row) {
+        const beat = api.beats.find(b => b.id === 'two-step');
+        if (beat) api.seek(beat.start + (row.sectionRowIndex / 2) * beat.duration * 0.9 + 0.05);
+      }
+    });
+    return {
+      state(index) { chips.forEach((c, i) => c.setAttribute('aria-pressed', String(i === index))); },
+      sync({ snapshot, modelTime }) {
+        if (snapshot && snapshot !== lastSnap) {
+          lastSnap = snapshot;
+          if (document.activeElement !== slider) slider.value = String(snapshot.rate);
+          slider.nextElementSibling.value = snapshot.rate.toFixed(2);
+          rows.forEach((tr, k) => snapshot.dists[k].forEach((v, j) => {
+            tr.cells[j + 1].textContent = v.toFixed(2);
+            tr.cells[j + 1].classList.toggle('nonzero', v > 0);
+          }));
+        }
+        const k = Math.min(rows.length - 1, Math.floor(modelTime));
+        if (k !== prev) {
+          rows[prev]?.removeAttribute('aria-current');
+          rows[k]?.setAttribute('aria-current', 'step');
+          prev = k;
+        }
+      },
+    };
+  },
+};
+"""
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target_dir", type=Path)
     parser.add_argument("--title", default="三节点之间的概率流")
+    parser.add_argument("--mode", choices=("coral", "filmbook"), default="coral", help="Runtime shell to scaffold (default: coral)")
     vendor_group = parser.add_mutually_exclusive_group()
     vendor_group.add_argument("--with-vendor", action="store_true", help="Copy the offline kit, fonts and Three.js runtime")
     vendor_group.add_argument("--vendor-base", help="Three.js vendor URL relative to the bench (defaults to the repository's shared vendor)")
@@ -323,11 +542,18 @@ def main():
     if not (vendor_url.scheme or vendor.startswith(("./", "../", "/"))):
         vendor = f"./{vendor}"
     vendor = vendor.rstrip("/")
-    files = {
-        "index.html": make_book_html(args.title, kit, vendor, katex=not args.no_katex),
-        "book.js": book_content(args.title, not args.no_katex),
-        "stage.js": BOOK_STAGE.replace("KIT_PATH", kit),
-    }
+    if args.mode == "filmbook":
+        files = {
+            "index.html": make_filmbook_html(args.title, kit, vendor, katex=not args.no_katex),
+            "book.js": FILMBOOK_CONTENT.replace("TITLE_JSON", json.dumps(args.title, ensure_ascii=False)).replace("KIT_PATH", kit),
+            "stage.js": FILMBOOK_STAGE.replace("KIT_PATH", kit),
+        }
+    else:
+        files = {
+            "index.html": make_book_html(args.title, kit, vendor, katex=not args.no_katex),
+            "book.js": book_content(args.title, not args.no_katex),
+            "stage.js": BOOK_STAGE.replace("KIT_PATH", kit),
+        }
     reserved = list(files)
     if args.with_vendor:
         reserved.extend(["kit", "vendor"])
@@ -352,7 +578,10 @@ def main():
                 if args.no_katex:
                     setup_cmd.append("--no-katex")
                 subprocess.run(setup_cmd, check=True)
-                for name in ("coral-book-4d.js", "coral-book-4d.css", "index.d.ts"):
+                kit_files = ("coral-book-4d.js", "coral-book-4d.css", "index.d.ts")
+                if args.mode == "filmbook":
+                    kit_files = (*kit_files, "film-book.js", "film-book.css")
+                for name in kit_files:
                     shutil.copy2(repo_root / "kit" / name, staged / "kit" / name)
                 (staged / "kit/vendor").mkdir()
                 shutil.copy2(repo_root / "kit/vendor/OrbitControls.js", staged / "kit/vendor")
