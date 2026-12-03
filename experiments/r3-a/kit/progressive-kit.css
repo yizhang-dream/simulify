@@ -1,0 +1,12 @@
+@import url('../../r2-unified/kit/dimensify-4d.css');
+
+.progressive-book .d4-stage { isolation: isolate; }
+.progressive-book .d4-viewport { background: radial-gradient(ellipse at 48% 48%, var(--surface), var(--panel) 78%); }
+.progressive-book .cb-note {
+  font: 550 .77rem/1.25 var(--sans);
+  max-inline-size: min(13rem, 44%);
+  padding: .35rem .55rem;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: center;
+}

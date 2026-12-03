@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>三阶段串联维修 · Assignment 10 §10.3</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../r2-unified/kit/dimensify-4d.css">
+  <style>
+    body { margin: 0; }
+    #book [data-d4-reader] { padding-block: clamp(1rem, 4vw, 3.4rem); }
+    .chapter-label { font: 600 .76rem/1.5 var(--mono); color: var(--accent); letter-spacing: .045em; }
+    #book h1 { max-width: 11em; font-size: clamp(2rem, 3.5vw, 3.7rem); }
+    .chapter-intro { padding-block-end: 1.4rem; }
+    .reading-step { border-block-start: 1px solid var(--rule); padding: 1.2rem .75rem; }
+    #book .reading-step h2 { margin: 0 0 .7rem; font-size: clamp(1.3rem, 2vw, 2.05rem); }
+    #book .reading-step[aria-current] { background: var(--surface); box-shadow: inset 3px 0 var(--stripe); }
+    .reading-step p { margin: .55rem 0; }
+    .sweep-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem .8rem; margin: 1.3rem .75rem; }
+    .sweep-control input { grid-column: 1; width: 100%; margin: 0; }
+    .sweep-control output { grid-column: 2; font: 600 .9rem/1.4 var(--mono); }
+    footer { border-block-start: 1px solid var(--rule); padding-block: 1rem; font-size: .86rem; }
+    @media (max-width: 760px) {
+      #book .d4-stage { grid-template-rows: auto clamp(142px, 24dvh, 205px) auto auto auto; }
+      #book .reading-step { padding-inline: .6rem; }
+    }
+  </style>
+  <script type="importmap">{"imports":{"three":"../../../kit/vendor/three/three.module.js"}}</script>
+  <script type="module" src="./book.js"></script>
+</head>
+<body>
+<main id="book">
+  <article data-d4-reader>
+    <header class="chapter-intro">
+      <div class="chapter-label">ASSIGNMENT 10 · §10.3</div>
+      <h1>三阶段串联维修</h1>
+      <p>维修依次经过三个工序。各工序用时独立，均服从均值为 10 分钟的指数分布。已经修了 20 分钟还没完成，再等超过 20 分钟的概率是多少？</p>
+    </header>
+
+    <section class="reading-step" data-beat="series">
+      <h2>三个工序依次完成</h2>
+      <p>记三个工序的用时为 <span data-tex="X_1,X_2,X_3"></span>。舞台上的三台工位按顺序接手，前一项结束才启动后一项，因此工序用时沿同一条时间轴累加。起点是维修开始，终点是第三项完工。每一项的平均用时为十分钟，所以指数分布的速率是每分钟十分之一。</p>
+      <div data-display data-tex="X_i\stackrel{\mathrm{iid}}{\sim}\operatorname{Exp}(1/10),\quad T=X_1+X_2+X_3"></div>
+    </section>
+
+    <section class="reading-step" data-beat="exponential">
+      <h2>单阶段的指数等待</h2>
+      <p>先看一台工位。它在时刻仍未完成的概率，是把指数密度从该时刻积到无穷。每经过一分钟，这条曲线按同一个比例下降。已经等待了一段时间以后，若已知这个工序仍在进行，剩余等待的分布仍然是原来的指数分布。后面讨论当前工序时要用到这一点。</p>
+      <div data-display data-tex="x=\lambda t,\qquad P(X_i>t)=\int_t^\infty\lambda e^{-\lambda u}\,du=e^{-x}"></div>
+      <div data-display data-tex="\frac{P(X_i>a+b)}{P(X_i>a)}=e^{-\lambda b}\qquad(a,b\ge0)"></div>
+    </section>
+
+    <section class="reading-step" data-beat="count">
+      <h2>第三次完工与计数</h2>
+      <p>把每次完工放在事件轨道上，并在第三次以后想象继续接上独立且同速率的工序。相邻事件间隔正好是独立同分布的指数变量，所以这条延长轨道对应齐次泊松过程。观察时钟走到指定分钟时，若第三个标记尚未越过，已经完成的工序数只能是零、一或二。</p>
+      <div data-display data-tex="N(t)\sim\operatorname{Pois}(\lambda t),\qquad \{T>t\}=\{N(t)\le2\}"></div>
+      <p>也可以直接算计数的概率。给定前面各次完工的时刻，把每段间隔的指数密度与末次完工后尚未再次完工的尾概率相乘。指数上的各段时长加起来恰好为观察时间，所以被积函数在有序时刻区域上是常数。这片区域是边长为观察时间的立方体按时刻顺序等分后的一份。</p>
+      <div data-display data-tex="P(N(t)=j)=\lambda^je^{-\lambda t}\int_{0<u_1<\cdots<u_j<t}d\mathbf u"></div>
+      <div data-display data-tex="P(N(t)=j)=e^{-\lambda t}\frac{(\lambda t)^j}{j!},\qquad j=0,1,2,\ldots"></div>
+    </section>
+
+    <section class="reading-step" data-beat="erlang">
+      <h2>三项和与积分复核</h2>
+      <p>把零次、一次和两次完工的概率相加，就得到第三次事件仍未发生的概率。也可以对三个指数密度作卷积：前两项给出乘时间的一次式，再与第三项卷积，指数因子可从积分提出，剩下的积分给出平方项。将所得密度从观察时刻积到无穷，两次分部积分会恢复同一个三项和。</p>
+      <div data-display data-tex="S(t)=P(T>t)=e^{-x}\left(1+x+\frac{x^2}{2}\right)"></div>
+      <div data-display data-tex="f_T(u)=\lambda^3e^{-\lambda u}\int_0^u v\,dv=\tfrac12\lambda^3u^2e^{-\lambda u}"></div>
+      <div data-display data-tex="I_n(x)=\int_x^\infty y^ne^{-y}\,dy=x^ne^{-x}+nI_{n-1}(x),\quad I_0(x)=e^{-x}"></div>
+      <div data-display data-tex="\int_t^\infty f_T(u)\,du=\tfrac12\int_x^\infty y^2e^{-y}\,dy=\tfrac12e^{-x}(x^2+2x+2)"></div>
+    </section>
+
+    <section class="reading-step" data-beat="denominator">
+      <h2>二十分钟时还没修完</h2>
+      <p>现在把观察时刻固定在二十分钟。时间乘以速率正好等于二，所以三个互斥的完工计数对应的系数是单份、两份和两份。舞台把共同的指数因子约掉，只用柱高表示份数。把这些概率相加，就得到观测到维修未完成的概率，也就是条件概率的分母。</p>
+      <div data-display data-tex="x=20/10=2,\qquad S(20)=e^{-2}(1+2+2^2/2)=5e^{-2}"></div>
+    </section>
+
+    <section class="reading-step" data-beat="posterior">
+      <h2>已完工数的后验权重</h2>
+      <p>只知道维修尚未结束，并不知道维修人员已经换到哪一台工位。记已完成的工序数为 <span data-tex="J=N(20)"></span>。在未完成的样本中，三个计数各自占据多少比例，要用上一节的总质量归一化。舞台保留相同的相对柱高，底部的新标尺提示这些柱子现在合计为一。</p>
+      <div data-display data-tex="P(J=j\mid T>20)=\frac{P(N(20)=j)}{S(20)},\quad j=0,1,2"></div>
+      <div data-display data-tex="(w_0,w_1,w_2)=\left(\frac15,\frac25,\frac25\right)"></div>
+    </section>
+
+    <section class="reading-step" data-beat="numerator">
+      <h2>目标事件嵌在已知事件里</h2>
+      <p>从二十分钟再等超过二十分钟，等价于总用时超过四十分钟。较晚还未完成的每条记录，在较早时刻也未完成，因此舞台用较短的深色条嵌在已有条件对应的长条内。两事件的交集就是四十分钟仍未完工，代入三项尾概率时，计数均值随观察窗口增大到四。</p>
+      <div data-display data-tex="\{T>40\}\subset\{T>20\},\qquad S(40)=e^{-4}(1+4+4^2/2)=13e^{-4}"></div>
+      <div data-display data-tex="P(T>40\mid T>20)=\frac{13e^{-4}}{5e^{-2}}=\frac{13}{5}e^{-2}"></div>
+    </section>
+
+    <section class="reading-step" data-beat="mixture">
+      <h2>按剩余工序交叉核对</h2>
+      <p>若已完成零、一或两项，剩余的工序分别有三、二或一项，包含当前尚在进行的一项。当前工序的剩余用时可由无记忆性重置；后续工序依然独立。对每一种剩余工序数，先算再过二十分钟仍未结束的概率，再乘以该情形的后验权重。三根柱子表示这三个加数。</p>
+      <div data-display data-tex="(q_3,q_2,q_1)=e^{-2}(5,3,1)"></div>
+      <div data-display data-tex="\sum_{j=0}^2w_jq_{3-j}=e^{-2}\!\left(1+\frac65+\frac25\right)=\frac{13}{5}e^{-2}\approx0.3519"></div>
+    </section>
+
+    <section class="reading-step" data-beat="sweep">
+      <h2>扫描额外等待时长</h2>
+      <p>固定维修已持续二十分钟，只改变额外等待。滑块把观察点移到条件生存曲线上，曲线高度表示超过这段新时长的概率。额外等待取零时，所求条件已经成立，概率等于一。拨回二十分钟就回到原题；继续增加额外等待，目标事件逐步缩小，因此概率单调下降。</p>
+      <div data-display data-tex="P(T>20+\Delta s\mid T>20)=\frac{S(20+\Delta s)}{S(20)}"></div>
+    </section>
+    <div class="sweep-control">
+      <label for="delta">额外等待 <span aria-hidden="true">Δs</span></label>
+      <input id="delta" type="range" data-param="delta" min="0" max="60" step="1" value="20">
+      <output for="delta" data-param-output="delta">20 分钟</output>
+    </div>
+    <footer>题源：Westlake University，Probability and Statistics，Assignment 10，第 3 题。</footer>
+  </article>
+</main>
+</body>
+</html>

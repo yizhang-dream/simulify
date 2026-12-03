@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>波动光学：从单缝衍射到偏振投影 · Lecture 24</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../kit/dimensify-4d.css">
+  <style>
+    :root { color-scheme: light dark; }
+    #book header { margin-block: 1rem 2.2rem; }
+    #book h1 { font-size: clamp(1.9rem, 3.5vw, 3.65rem); }
+    .lecture-meta, .lecture-pages { font: 500 .82rem/1.6 var(--sans); color: var(--ink-soft, var(--ink)); }
+    #book .lecture-nav { display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; margin-block: 1rem; }
+    .lecture-section { border-block-start: 1px solid var(--rule); padding-block: 1.4rem; }
+    .lecture-section h2 { margin-block: .25rem .75rem; }
+    .lecture-section h3 { margin-block: 1.6rem .5rem; font-size: 1.04em; }
+    .lecture-pages, .lecture-section p { margin-block: .65rem; }
+    .lecture-control {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(3.6rem, auto);
+      align-items: center;
+      gap: .3rem .85rem;
+      margin-block: 1rem;
+      padding: .6rem .85rem;
+      border: 1px solid var(--rule);
+      background: var(--surface);
+      font: 500 .9rem/1.5 var(--sans);
+    }
+    .lecture-control label { grid-column: 1 / -1; }
+    .lecture-control input { width: 100%; min-height: 32px; margin: 0; }
+    .lecture-control output { font-family: var(--mono); text-align: end; white-space: nowrap; }
+    #book [data-d4-reader] p[data-beat] { padding-inline: .55rem; margin-inline: -.55rem; }
+    #book [data-display] { display: block; }
+    #book th { font-weight: 700; }
+    #book .cb-note { width: max-content; }
+    #book footer { border-block-start: 1px solid var(--rule); padding-block: 1rem; font-size: .85rem; }
+    @media (max-width: 760px) {
+      .lecture-section { scroll-margin-block-start: min(58dvh, 430px); }
+      #book .cb-note { font-size: .68rem; padding: 3px 5px; }
+    }
+  </style>
+  <script type="importmap">{"imports":{"three":"../../../kit/vendor/three/three.module.js"}}</script>
+  <script type="module" src="./book.js"></script>
+</head>
+<body>
+  <main id="book">
+    <article data-d4-reader>
+      <header>
+        <p class="lecture-meta">西湖大学 · 大学物理A（下）· General Physics II · Chapter 35（2026-11-26）</p>
+        <h1>波动光学：从单缝衍射到偏振投影 · Lecture 24</h1>
+        <nav class="lecture-nav" aria-label="本讲目录">
+          <a href="#single-slit" data-lecture-link="wavelets">单缝衍射</a>
+          <a href="#double-slit" data-lecture-link="two-slit-mod">双缝缺级</a>
+          <a href="#polarization" data-lecture-link="transverse-e">横波偏振</a>
+        </nav>
+        <p>点击正文中的推导或公式可切换到对应的三维过程。拖动时间轴逐帧检查，再用滑块将新的参数与旧图形对照。</p>
+      </header>
+
+      <section class="lecture-section" id="single-slit" aria-labelledby="single-title">
+        <p class="lecture-pages">讲义 第 22–29 页</p>
+        <h2 id="single-title">§24.1 单缝夫琅禾费衍射与相量卷曲</h2>
+        <h3>光程差 <span lang="en">· Optical path difference</span></h3>
+        <p id="wavelet-prose" data-beat="wavelets">平面波正入射到狭缝。依惠更斯–菲涅耳原理，缝内各点是相干子波源。</p>
+        <p>缝宽为 <span data-tex="a"></span>。夫琅禾费条件下，朝远屏上同一个点的各条光线可视为平行，观察角 <span data-tex="\theta"></span> 从缝面法线起算。以缝中心为原点，位置 <span data-tex="y"></span> 的有符号光程差和相位为：</p>
+        <span data-beat="wavelets" data-display data-tex="\Delta(y)=y\sin\theta,\qquad\phi(y)=\frac{2\pi}{\lambda}\Delta(y)"></span>
+        <p>均匀照明下，缝元 <span data-tex="dy"></span> 的场为 <span data-beat="wavelets" data-tex="dE=Ce^{i\phi(y)}\,dy"></span>，其中 <span data-tex="C"></span> 为常数。屏上叠加的是相干场，再对合场取模平方。</p>
+
+        <h3>相量和与强度 <span lang="en">· Phasor sum and intensity</span></h3>
+        <p data-beat="phasor-curl">令 <span data-tex="\beta=\pi a\sin\theta/\lambda"></span>。缝两端的相位分别为 <span data-tex="-\beta"></span> 与 <span data-tex="+\beta"></span>。把缝元相量首尾相接，相位差便成为相邻箭头的转角：</p>
+        <span data-beat="phasor-curl" data-display data-tex="E(\theta)=C\int_{-a/2}^{a/2}e^{i(2\beta/a)y}\,dy"></span>
+        <span data-beat="phasor-curl" data-display data-tex="E(\theta)=C\frac{e^{i\beta}-e^{-i\beta}}{i(2\beta/a)}=Ca\frac{\sin\beta}{\beta}"></span>
+        <span data-beat="phasor-curl" data-display data-tex="I(\theta)=I_{\max}\left(\frac{\sin\beta}{\beta}\right)^2"></span>
+        <p>在 <span data-tex="\theta=0"></span> 时取极限，<span data-tex="E=Ca"></span>、<span data-tex="I=I_{\max}"></span>，各箭头同向。观察方向偏离法线后，箭头逐个转向。当缝两端的光程差为一个波长时，全链转过一周并闭合：</p>
+        <span id="curl-formula" data-beat="phasor-curl" data-display data-tex="a\sin\theta=\lambda\ \Longrightarrow\ \beta=\pi\ \Longrightarrow\ E=0"></span>
+        <p data-beat="phasor-curl">从半波带看，此时两半缝上相隔 <span data-tex="a/2"></span> 的对应点相差 <span data-tex="\pi"></span>，逐对抵消。更一般地，<span data-tex="\sin\theta_{\mathrm{dark}}=m\lambda/a"></span>，<span data-tex="m=\pm1,\pm2,\ldots"></span>。旁瓣极大满足 <span data-tex="\beta\cos\beta=\sin\beta"></span>，即第 23 页的 <span data-tex="\tan\alpha=\alpha"></span>。</p>
+
+        <h3>概念检查 <span lang="en">· Central bright fringe</span></h3>
+        <p data-beat="slit-check">把缝宽减半，中央明纹变宽。屏上用 <span data-tex="\sin\theta"></span> 作横坐标，两侧第一暗纹由 <span data-tex="\pm\lambda/a"></span> 向外移动。舞台固定 <span data-tex="\lambda=0.16"></span>（归一化长度），改变 <span data-tex="a"></span> 时，虚影保留原来的包络。</p>
+        <span id="width-formula" data-beat="slit-check" data-display data-tex="\Delta(\sin\theta)=\frac{2\lambda}{a},\qquad\Delta\theta=2\arcsin\!\frac{\lambda}{a}"></span>
+        <p>第一暗纹存在时，上式给出准确角宽。小角度下，缝宽减半使角宽约增为两倍。</p>
+        <div class="lecture-control">
+          <label for="width">缝宽 <span data-tex="a"></span>（归一化长度）</label>
+          <input id="width" type="range" data-param="width" min="0.5" max="2" step="0.01" value="1">
+          <output for="width" data-param-output="width"></output>
+        </div>
+      </section>
+
+      <section class="lecture-section" id="double-slit" aria-labelledby="double-title">
+        <p class="lecture-pages">讲义 第 30–31 页 · Assignment 09 Q3</p>
+        <h2 id="double-title">§24.2 双缝干涉调制与缺级现象</h2>
+        <h3>快振荡乘慢包络 <span lang="en">· Interference × diffraction</span></h3>
+        <p id="modulation-prose" data-beat="two-slit-mod">两条等宽的缝各自产生同一个单缝场。它们的中心相距一段距离，使两束光到屏上同一点时产生相位差。</p>
+        <p>设缝宽为 <span data-tex="a"></span>、缝距为 <span data-tex="d"></span>。中心光程差 <span data-tex="d\sin\theta"></span> 使二者的相位相差 <span data-tex="2\gamma"></span>，其中 <span data-tex="\gamma=\pi d\sin\theta/\lambda"></span>。</p>
+        <span data-beat="two-slit-mod" data-display data-tex="E_{\rm two}=E(\theta)(e^{i\gamma}+e^{-i\gamma})=2E(\theta)\cos\gamma"></span>
+        <p>合场取模平方，并归一化到双缝轴上强度 <span data-tex="I_{\max}"></span>。深色虚线给出单缝慢包络，后层保留双缝快振荡，前层显示两者相乘。</p>
+        <span data-beat="two-slit-mod" data-display data-tex="\frac{I}{I_{\max}}=\cos^2\!\left(\frac{\pi d\sin\theta}{\lambda}\right)\left(\frac{\sin\beta}{\beta}\right)^2"></span>
+
+        <h3>缺级 <span lang="en">· Missing orders</span></h3>
+        <p data-beat="missing-order">双缝的主干涉级次本应在 <span data-tex="d\sin\theta=m\lambda"></span> 位置出现。若同时到达单缝第 <span data-tex="k"></span> 个暗纹，快因子虽为 1，乘积却为零：</p>
+        <span id="missing-formula" data-beat="missing-order" data-display data-tex="\begin{aligned}d\sin\theta&=m\lambda\\a\sin\theta&=k\lambda\end{aligned}\quad\Longrightarrow\quad\frac{m}{k}=\frac{d}{a},\quad k\ne0"></span>
+        <p data-beat="missing-order">讲义给出 <span data-tex="d=6a"></span>。第一对衍射零点消去 <span data-tex="m=\pm6"></span>，第二对消去 <span data-tex="m=\pm12"></span>（在这些方向可达时）。图上空心圈标记零点，实心点显示靠近第一零点的干涉级次如何下降。移动滑块可看到峰沿包络滑动。</p>
+        <div class="lecture-control">
+          <label for="ratio">缝距与缝宽比 <span data-tex="d/a"></span></label>
+          <input id="ratio" type="range" data-param="ratio" min="3" max="8" step="0.01" value="6">
+          <output for="ratio" data-param-output="ratio"></output>
+        </div>
+        <p data-beat="missing-order"><strong>作业第 3 题。</strong> 半圆柱屏上取 <span data-tex="\lambda=501.5\,\mathrm{nm}"></span>、<span data-tex="a=0.700\,\mu\mathrm m"></span>、<span data-tex="d=2.80\,\mu\mathrm m"></span>。因为 <span data-tex="|\sin\theta|\le1"></span>，允许的干涉级次为 <span data-tex="m=0,\pm1,\ldots,\pm5"></span>，衍射极小只有 <span data-tex="k=\pm1"></span>。取 <span data-tex="d/a=4"></span>，去掉 <span data-tex="m=\pm4"></span> 后保留九个级次（含中央纹）。把最后可见级次 <span data-tex="m=\pm5"></span> 代入，得 <span data-tex="\beta=\pm5\pi/4"></span> 及 <span data-tex="I/I_{\max}=8/(25\pi^2)\approx0.0324"></span>。</p>
+      </section>
+
+      <section class="lecture-section" id="polarization" aria-labelledby="polarization-title">
+        <p class="lecture-pages">讲义 第 35–40 页 · Assignment 09 Q4</p>
+        <h2 id="polarization-title">§24.3 横波偏振与三片偏振片“起死回生”</h2>
+        <h3>横场与起偏 <span lang="en">· Transverse field</span></h3>
+        <p id="transverse-prose" data-beat="transverse-e">舞台箭头显示传播轴的横截面内的电场方向。自然光由彼此不相干的波列组成，横向没有优选方向。</p>
+        <p>光的电场 <span data-tex="\mathbf E"></span>、磁场 <span data-tex="\mathbf B"></span> 与传播方向 <span data-tex="\mathbf k"></span> 两两垂直。自然光可以用两个正交、互不相干的分量等效表示，每个分量的强度都是 <span data-tex="I_0/2"></span>。</p>
+        <p data-beat="transverse-e">理想起偏器 P1 透射沿竖直轴的电场分量。透过后，振动方向固定，强度为一半：</p>
+        <span data-beat="transverse-e" data-display data-tex="\mathbf E\perp\mathbf k,\qquad I_1=\frac{I_0}{2}"></span>
+
+        <h3>正交消光 <span lang="en">· Crossed polarizers</span></h3>
+        <p data-beat="crossed-zero">若线偏振光与检偏器透光轴的夹角为 <span data-tex="\theta"></span>，电场投影给出 <span data-tex="E=E_0\cos\theta"></span>，因此检偏后的强度为入射强度的 <span data-tex="\cos^2\theta"></span> 倍（马吕斯定律）。P3 的轴为水平，与 P1 垂直。P2 抽出时，竖直电场的水平投影为零。</p>
+        <span id="crossed-formula" data-beat="crossed-zero" data-display data-tex="I_{\rm crossed}=\frac{I_0}{2}\cos^2 90^\circ=0"></span>
+        <p>讲义的双片对照把夹角设为 <span data-tex="30^\circ"></span>，得到 <span data-beat="crossed-zero" data-tex="(I_0/2)\cos^2 30^\circ=3I_0/8=0.375I_0"></span>。</p>
+
+        <h3>两次投影 <span lang="en">· Sequential projections</span></h3>
+        <p data-beat="malus-revive">插入相对于竖直方向倾斜 <span data-tex="\phi"></span> 的 P2。P2 透射沿其斜轴的分量，场幅乘 <span data-tex="\cos\phi"></span>。此时入射 P3 的偏振与水平轴相差 <span data-tex="90^\circ-\phi"></span>，所以场幅再乘 <span data-tex="\sin\phi"></span>。用 <span data-tex="\sin 2\phi=2\sin\phi\cos\phi"></span> 可直接看出端点全灭且中点最大。</p>
+        <span data-beat="malus-revive" data-display data-tex="I_2=\frac{I_0}{2}\cos^2\phi,\qquad I_3=I_2\sin^2\phi"></span>
+        <span data-beat="malus-revive" data-display data-tex="\frac{I_3}{I_0}=\frac12\cos^2\phi\sin^2\phi=\frac18\sin^2(2\phi)"></span>
+        <p><strong>作业第 4 题。</strong> 中间轴与两个外侧轴均成 <span data-tex="45^\circ"></span> 时：</p>
+        <span id="malus-formula" data-beat="malus-revive" data-display data-tex="I_3=(I_0/2)\cos^4 45^\circ=I_0/8=0.125I_0"></span>
+        <table aria-label="中间偏振片角度和透射强度">
+          <thead><tr><th scope="col">P2 状态</th><th scope="col"><span data-tex="I_3/I_0"></span></th><th scope="col">观察</th></tr></thead>
+          <tbody>
+            <tr data-beat="crossed-zero"><th scope="row">抽出</th><td>0</td><td>P1、P3 正交</td></tr>
+            <tr data-beat="malus-revive"><th scope="row"><span data-tex="45^\circ"></span></th><td>0.125</td><td>P3 后有水平电场</td></tr>
+            <tr data-beat="malus-revive"><th scope="row"><span data-tex="0^\circ"></span> 或 <span data-tex="90^\circ"></span></th><td>0</td><td>其中一次投影为零</td></tr>
+          </tbody>
+        </table>
+        <div class="lecture-control">
+          <label for="angle">中间偏振片透光轴角度 <span data-tex="\phi"></span></label>
+          <input id="angle" type="range" data-param="angle" min="0" max="90" step="1" value="45">
+          <output for="angle" data-param-output="angle"></output>
+        </div>
+        <p>实线波形显示当前电场，P3 后的虚线是抽出 P2 时的零场对照。转动 P2 时，保留调节前的波形作为虚影。</p>
+      </section>
+      <footer>依据 Dr. Jing Wang 的 Lecture 24 讲义 <cite lang="en">Chapter 35 Wave Optics</cite> 第 22–31、35–40 页及 Assignment 09 Q3–Q4。</footer>
+    </article>
+  </main>
+</body>
+</html>

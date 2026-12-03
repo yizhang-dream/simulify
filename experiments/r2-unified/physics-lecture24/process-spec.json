@@ -1,0 +1,82 @@
+{
+  "topology": "multi-mechanism",
+  "mechanisms": [
+    {
+      "id": "single-slit", "scene": "single-slit",
+      "actors": ["wavefront", "sample", "phasorTail", "phasorHead", "centralBand"],
+      "phases": [
+        {"id": "cause", "beat": "wavelets", "t": 0.16, "cause": "A plane wave illuminates the slit at normal incidence.", "intermediate_action": "The on-axis sightline gives all coherent contributions the same phase.", "observable_outcome": "The phasor chain is straight and the intensity is one."},
+        {"id": "action", "beat": "phasor-curl", "t": 0.54, "cause": "The sightline sweeps off the slit normal.", "intermediate_action": "Across the aperture y sin(theta) gives successive arrows different phase angles.", "observable_outcome": "The phasor head moves toward its tail and the screen trace descends."},
+        {"id": "outcome", "beat": "slit-check", "t": 0.8, "cause": "The path difference across the slit reaches one wavelength.", "intermediate_action": "The phasors complete one turn.", "observable_outcome": "The chain closes, intensity vanishes, and the first minima bound the central band."}
+      ],
+      "invariants": [
+        {"type": "actor-motion", "actor": "phasorHead", "fields": ["pos"], "between": ["cause", "action"], "minDelta": 0.5},
+        {"type": "actor-motion", "actor": "sample", "fields": ["pos"], "between": ["action", "outcome"], "minDelta": 0.2},
+        {"type": "metric-value", "phase": "cause", "metric": "sampleIntensity", "expected": 1},
+        {"type": "pair-distance", "phase": "outcome", "actorA": "phasorTail", "actorB": "phasorHead", "max": 0.00001},
+        {"type": "metric-value", "phase": "outcome", "metric": "sampleIntensity", "expected": 0},
+        {"type": "metric-value", "phase": "outcome", "metric": "beta", "expected": 3.14159265}
+      ],
+      "anchorTests": [
+        {"selector": "#wavelet-prose", "beat": "wavelets", "fromBeat": "phasor-curl", "fromTime": 0.85},
+        {"selector": "#curl-formula", "beat": "phasor-curl", "fromBeat": "wavelets"},
+        {"selector": "#width-formula", "beat": "slit-check", "fromBeat": "wavelets"}
+      ],
+      "parameterTests": [
+        {"control": "[data-param='width']", "targetValue": 0.5, "expectedMetric": "centralSineWidth", "expected": 0.64, "tolerance": 0.001, "minChange": 0.3, "intermediate": {"path": "actors.centralBand.scale.0"}}
+      ]
+    },
+    {
+      "id": "double-slit", "scene": "double-slit",
+      "actors": ["slitRight", "orderPositive", "orderNegative", "zeroPositive"],
+      "phases": [
+        {"id": "cause", "beat": "two-slit-mod", "t": 0.16, "cause": "Coherent slits have center distance d.", "intermediate_action": "The relative phase produces fast interference fringes.", "observable_outcome": "The highlighted principal-order pair has unit interference factor."},
+        {"id": "action", "beat": "missing-order", "t": 0.45, "cause": "Each slit has a finite width and diffraction zeros.", "intermediate_action": "The interference factor is multiplied by the envelope at the same coordinate.", "observable_outcome": "The highlighted orders descend to the zero markers."},
+        {"id": "outcome", "beat": "missing-order", "t": 1, "cause": "At d/a = 6 the orders m = ±6 and k = ±1 share an observation angle.", "intermediate_action": "The diffraction zero cancels the principal order despite its unit interference factor.", "observable_outcome": "The pair m = ±6 vanishes at the first minima, and ±12 vanishes at the second minima."}
+      ],
+      "invariants": [
+        {"type": "actor-motion", "actor": "orderPositive", "fields": ["pos"], "between": ["cause", "action"], "minDelta": 0.4},
+        {"type": "actor-motion", "actor": "orderNegative", "fields": ["pos"], "between": ["action", "outcome"], "minDelta": 0.2},
+        {"type": "metric-value", "phase": "cause", "metric": "orderHeight", "expected": 1},
+        {"type": "metric-value", "phase": "outcome", "metric": "orderHeight", "expected": 0},
+        {"type": "metric-value", "phase": "outcome", "metric": "trackedOrder", "expected": 6},
+        {"type": "pair-distance", "phase": "outcome", "actorA": "orderPositive", "actorB": "zeroPositive", "max": 0.00001}
+      ],
+      "anchorTests": [
+        {"selector": "#modulation-prose", "beat": "two-slit-mod", "fromBeat": "missing-order", "fromTime": 1},
+        {"selector": "#missing-formula", "beat": "missing-order", "fromBeat": "two-slit-mod"}
+      ],
+      "parameterTests": [
+        {"control": "[data-param='ratio']", "targetValue": 4, "expectedMetric": "orderSpacing", "expected": 0.25, "tolerance": 0.0001, "minChange": 0.08, "intermediate": {"path": "actors.slitRight.pos.0"}}
+      ]
+    },
+    {
+      "id": "polarization", "scene": "polarization",
+      "actors": ["middlePlate", "wavePacket", "outputField", "crossedReference"],
+      "phases": [
+        {"id": "cause", "beat": "transverse-e", "t": 0.78, "cause": "Natural light has no preferred transverse direction.", "intermediate_action": "P1 projects the field onto its vertical transmission axis.", "observable_outcome": "Beyond P1 the wave is vertical and carries half the incident intensity."},
+        {"id": "action", "beat": "crossed-zero", "t": 0.88, "cause": "Without P2, the vertical field reaches P3's horizontal axis.", "intermediate_action": "The projection onto the horizontal axis collapses to zero.", "observable_outcome": "The field past P3 is flat at zero amplitude."},
+        {"id": "outcome", "beat": "malus-revive", "t": 0.9, "cause": "P2 enters at 45 degrees to the first and last axes.", "intermediate_action": "P2 projects onto its diagonal axis, so P3 receives a nonzero horizontal component.", "observable_outcome": "The horizontal field beyond P3 carries one eighth of the incident intensity."}
+      ],
+      "invariants": [
+        {"type": "actor-motion", "actor": "wavePacket", "fields": ["pos"], "between": ["cause", "action"], "minDelta": 1},
+        {"type": "actor-motion", "actor": "middlePlate", "fields": ["pos"], "between": ["action", "outcome"], "minDelta": 1},
+        {"type": "metric-value", "phase": "cause", "metric": "afterFirst", "expected": 0.5},
+        {"type": "metric-value", "phase": "action", "metric": "transmission", "expected": 0},
+        {"type": "metric-value", "phase": "outcome", "metric": "transmission", "expected": 0.125},
+        {"type": "actor-state", "phase": "action", "actor": "outputField", "field": "visible", "equals": false},
+        {"type": "actor-state", "phase": "outcome", "actor": "outputField", "field": "visible", "equals": true},
+        {"type": "actor-state", "phase": "outcome", "actor": "crossedReference", "field": "visible", "equals": true}
+      ],
+      "anchorTests": [
+        {"selector": "#transverse-prose", "beat": "transverse-e", "fromBeat": "malus-revive", "fromTime": 0.9},
+        {"selector": "#crossed-formula", "beat": "crossed-zero", "fromBeat": "malus-revive", "fromTime": 0.9},
+        {"selector": "#malus-formula", "beat": "malus-revive", "fromBeat": "crossed-zero", "fromTime": 0.88}
+      ],
+      "parameterTests": [
+        {"control": "[data-param='angle']", "targetValue": 0, "expectedMetric": "transmission", "expected": 0, "tolerance": 0.0001, "minChange": 0.12, "intermediate": {"path": "metrics.middleAngle"}},
+        {"control": "[data-param='angle']", "targetValue": 90, "expectedMetric": "transmission", "expected": 0, "tolerance": 0.0001, "minChange": 0.12, "intermediate": {"path": "metrics.middleAngle"}}
+      ]
+    }
+  ]
+}

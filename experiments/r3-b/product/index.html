@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>遗漏审计与零跳步讲稿 · Assignment 10 §10.3</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../r2-unified/kit/dimensify-4d.css">
+  <style>
+    :root { color-scheme: light dark; }
+    :root:has(#book[data-theme="light"]) { color-scheme: light; }
+    :root:has(#book[data-theme="dark"]) { color-scheme: dark; }
+    #book { grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr); }
+    #book [data-d4-reader] { max-width: 43rem; font-size: 1.075rem; line-height: 1.85; }
+    #book .reader-header { margin-block: .7rem 1.65rem; padding-block-start: 1rem; border-block-start: 3px solid var(--stripe); }
+    #book .reader-header h1 { max-width: 18em; font-size: clamp(2rem, 3.15vw, 3.25rem); line-height: 1.22; text-wrap: pretty; }
+    #book .chapter { margin-block: 2.35rem; }
+    #book .chapter h2 { font-size: clamp(1.45rem, 2.12vw, 2rem); line-height: 1.4; margin-block: 0 1.15rem; }
+    #book .chapter h3 { font-size: 1.15rem; line-height: 1.55; margin-block: 1.2rem .5rem; }
+    #book p { margin-block: .75rem; }
+    #book :is(ol,ul) { padding-inline-start: 1.6em; }
+    #book li + li { margin-block-start: .48rem; }
+    #book hr { border: 0; border-block-start: 1px solid var(--rule); margin-block: 2.2rem; }
+    #book blockquote, #book .reader-note { margin: 1.2rem 0; background: var(--surface); border-inline-start: 2px solid var(--stripe); padding: .7rem .95rem; color: var(--muted); }
+    #book .reader-note { font-size: .92rem; }
+    #book .reader-beat { border-block-start: 1px solid var(--rule); margin-block: 1.8rem 2.5rem; padding-block-start: .55rem; }
+    #book .reader-beat h3 { margin: .45rem 0 .85rem; }
+    #book .reader-beat h3 button { display: block; width: 100%; border: 0; border-inline-start: 2px solid var(--rule); padding: .65rem .75rem; text-align: start; line-height: inherit; color: var(--ink); text-decoration: none; transition: background-color .2s, border-color .2s; }
+    #book .reader-beat h3 button:is(:hover, [aria-current="step"]) { background: var(--blush); border-inline-start-color: var(--stripe); }
+    #book .reader-beat h3 code { font: .68em/1.5 var(--mono); color: var(--muted); }
+    #book :is(button,input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    #book .reader-equation { background: var(--surface); border-inline-start: 2px solid var(--rule); margin-block: .9rem; padding: .28rem .6rem; font-size: .93em; scrollbar-width: thin; }
+    #book .reader-equation .katex-display { margin: .52em 0; }
+    #book .reader-equation .katex-display > .katex { width: auto; white-space: normal; }
+    #book .reader-equation .katex-html { line-height: 1.7; }
+    #book .live-check { padding: .9rem .95rem; margin-block-start: 1.5rem; border: 1px solid var(--rule); background: var(--surface); }
+    #book .wait-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .15rem .65rem; font: 600 .92rem/1.5 var(--sans); }
+    #book .wait-control :is(input,.wait-endpoints) { grid-column: 1 / -1; }
+    #book .wait-control input { width: 100%; min-height: 30px; margin: 0; }
+    #book .wait-endpoints { display: flex; justify-content: space-between; font: .75rem var(--mono); color: var(--muted); }
+    #book .live-check table { margin-block: 1rem .4rem; }
+    #book .live-check :is(th,td) { padding-inline: .35rem; white-space: normal; }
+    #book .live-check :is(td,.wait-control output,#live-exponential) { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    #book .live-check tfoot { background: var(--blush); color: var(--accent); font-weight: 700; }
+    #book .live-reference { margin-block-end: 0; color: var(--muted); font: .85rem/1.55 var(--sans); }
+    #book .d4-heading { border-block-start: 3px solid var(--stripe); }
+    #book .d4-viewport { background: radial-gradient(ellipse at center, var(--surface), var(--panel) 85%); }
+    #book .d4-formula { font-size: .97rem; }
+    #book .d4-stage [aria-current="step"] { border-color: var(--stripe); }
+    #book .d4-beats { scrollbar-width: thin; }
+    #book .cb-note { font-variant-numeric: tabular-nums; }
+    @media (max-width: 760px) {
+      #book { grid-template-columns: minmax(0, 1fr); }
+      #book [data-d4-reader] { font-size: 1rem; padding: 1.1rem 1rem 2rem; }
+      #book .reader-header h1 { font-size: clamp(1.73rem, 7.5vw, 2.3rem); }
+      #book .live-check :is(th,td) { font-size: .79rem; }
+      #book .d4-heading { block-size: auto; min-height: 3rem; }
+      #book .d4-title { font-size: 1.1rem; }
+      #book .d4-formula { height: 2.4rem; padding-block: .38rem; }
+      #book .cb-note { font-size: .69rem; padding: 3px 5px; }
+    }
+  </style>
+  <script type="importmap">{"imports":{"three":"../../../kit/vendor/three/three.module.js"}}</script>
+  <script type="module" src="./book.js"></script>
+</head>
+<body>
+  <main id="book" class="cb d4">
+    <article data-d4-reader aria-label="完整讲稿">
+      <header class="reader-header">
+        <h1 data-source-line="1">遗漏审计与零跳步讲稿 · Assignment 10 §10.3（维修到了哪一段）</h1>
+      </header>
+      <blockquote data-source-line="3">本稿由主叙事模型按「遗漏审计 → 零跳步展开 → 逐段配 3D 渐进动作」撰写，代码工位须<strong>原字保留全部讲解段落与公式推导</strong>，不得压缩、删节或改写成电报短句。</blockquote>
+      <section class="chapter">
+        <h2 data-source-line="5">零、先做遗漏审计（旧版到底漏讲了什么）</h2>
+          <p data-source-line="7">对照原题与标准概率论推导，旧版页面跳过了 6 处关键桥梁，导致读者只看到结论却不明白每一步是怎么来的：</p>
+          <ol>
+            <li data-source-line="8"><strong>漏讲模型结构差异</strong>：为什么“依次完成三个阶段”写成加法 <span data-tex="S = X_1 + X_2 + X_3">S = X_1 + X_2 + X_3</span>，而不是“同时运行、任一坏掉即停”的 <span data-tex="\min">\min</span>？</li>
+            <li data-source-line="9"><strong>漏讲泊松计数桥梁</strong>：从三个独立指数变量相加，为什么能一步跳到 <span data-tex="P(S &gt; t) = e^{-t/10}(1 + t/10 + t^2/200)">P(S &gt; t) = e^{-t/10}(1 + t/10 + t^2/200)</span>？中间缺少“把阶段完成时刻看成速率 <span data-tex="\lambda = 1/10">\lambda = 1/10</span> 的泊松过程 <span data-tex="N(t)">N(t)</span>，从而 <span data-tex="\{S &gt; t\} \iff \{N(t) \le 2\}">\{S &gt; t\} \iff \{N(t) \le 2\}</span>”这一核心等价转换（以及用 Gamma/Erlang 密度分部积分的独立验算）。</li>
+            <li data-source-line="10"><strong>漏讲三项各自的物理含义</strong>：公式括号里的 <span data-tex="1">1</span>、<span data-tex="t/10">t/10</span>、<span data-tex="t^2/200">t^2/200</span> 并不是抽象多项式，而是“此刻停在第 1 段 / 第 2 段 / 第 3 段”三种互斥状态的概率贡献。</li>
+            <li data-source-line="11"><strong>漏讲分母里的后验隐状态比例</strong>：代入 <span data-tex="t = 20">t = 20</span> 后，<span data-tex="1 : 2 : 2">1 : 2 : 2</span> 说明在“20 分钟还没修完”的样本里，有 <span data-tex="20\%">20\%</span> 卡在第 1 段、<span data-tex="40\%">40\%</span> 卡在第 2 段、<span data-tex="40\%">40\%</span> 卡在第 3 段——这就是为什么不能把总时长当成无记忆分布。</li>
+            <li data-source-line="12"><strong>漏讲条件概率分子的嵌套化简</strong>：为什么 <span data-tex="P(S &gt; 40 \mid S &gt; 20)">P(S &gt; 40 \mid S &gt; 20)</span> 的分子是 <span data-tex="P(S &gt; 40)">P(S &gt; 40)</span> 而不是两项相乘？因为事件 <span data-tex="\{S &gt; 40\}">\{S &gt; 40\}</span> 是 <span data-tex="\{S &gt; 20\}">\{S &gt; 20\}</span> 的真子集，交集直接化简为 <span data-tex="\{S &gt; 40\}">\{S &gt; 40\}</span>。</li>
+            <li data-source-line="13"><strong>漏讲“全概率正向演进”交叉印证</strong>：把第 4 步算出的 <span data-tex="20\% / 40\% / 40\%">20\% / 40\% / 40\%</span> 分别沿单段无记忆性再往前推 20 分钟，按全概率加权正好重现 <span data-tex="\frac{1}{5}(5e^{-2}) + \frac{2}{5}(3e^{-2}) + \frac{2}{5}(e^{-2}) = \frac{13}{5}e^{-2} \approx 0.3519">\frac{1}{5}(5e^{-2}) + \frac{2}{5}(3e^{-2}) + \frac{2}{5}(e^{-2}) = \frac{13}{5}e^{-2} \approx 0.3519</span>，同时精确指出 <span data-tex="e^{-2} \approx 0.1353">e^{-2} \approx 0.1353</span> 错在“暗中假定所有未完工维修都已经进了最后一段”。</li>
+          </ol>
+      </section>
+      <hr data-source-line="15">
+      <section class="chapter">
+        <h2 data-source-line="17">一、原题与符号约定</h2>
+        <h3 data-source-line="19"><strong>Original Problem</strong></h3>
+          <p data-source-line="20" lang="en">A repair requires three successive stages. Their durations are independent exponential random variables, each with mean 10 minutes. Given that the repair is unfinished after 20 minutes, find the probability that it needs more than 20 additional minutes.</p>
+        <h3 data-source-line="22"><strong>中文翻译</strong></h3>
+          <p data-source-line="23">一项维修需要依次完成三个阶段。每个阶段的耗时相互独立，均服从平均时长为 10 分钟的指数分布。已知维修进行了 20 分钟后仍未完成，求它还需要超过 20 分钟才能完成的概率。</p>
+        <h3 data-source-line="25"><strong>符号约定</strong></h3>
+          <ul>
+            <li data-source-line="26">用 <span data-tex="X_1, X_2, X_3">X_1, X_2, X_3</span> 分别表示第 1、第 2、第 3 阶段的耗时（单位：分钟）。</li>
+            <li data-source-line="27">本课程采用形状–速率（shape–rate）参数化：平均时长为 <span data-tex="10">10</span> 分钟的指数分布，其速率参数为 <span data-tex="\lambda = \frac{1}{10}\,\text{min}^{-1}">\lambda = \frac{1}{10}\,\text{min}^{-1}</span>，即 <span data-tex="X_i \stackrel{\text{i.i.d.}}{\sim} \mathrm{Exp}\!\left(\frac{1}{10}\right)">X_i \stackrel{\text{i.i.d.}}{\sim} \mathrm{Exp}\!\left(\frac{1}{10}\right)</span>。</li>
+            <li data-source-line="28">总维修时长记为 <span data-tex="S = X_1 + X_2 + X_3">S = X_1 + X_2 + X_3</span>；当前已耗时记为 <span data-tex="t_0 = 20">t_0 = 20</span> 分钟，额外等待时长记为 <span data-tex="\Delta s">\Delta s</span>（原题取 <span data-tex="\Delta s = 20">\Delta s = 20</span> 分钟，总门槛为 <span data-tex="t_0 + \Delta s = 40">t_0 + \Delta s = 40</span> 分钟）。</li>
+          </ul>
+      </section>
+      <hr data-source-line="30">
+      <section class="chapter">
+        <h2 data-source-line="32">二、九步零跳步完整推导（每步绑定独立 3D 渐进动作）</h2>
+        <section class="reader-beat" id="step-series" aria-labelledby="step-series-heading">
+          <h3 id="step-series-heading" data-source-line="34"><button type="button" data-beat="step-series">Step 1 · <code>step-series</code>｜先分清结构：三段“先后接力”，总时长是相加</button></h3>
+          <p data-source-line="35">题目明确写着“three successive stages（依次完成三个阶段）”：第 1 段干完，第 2 段才开工；第 2 段干完，第 3 段才开工。三段耗时不会重叠并行，因此整项维修的总时长是三个随机变量的和：</p>
+          <div class="reader-equation" data-source-line="36" data-display data-tex="S = X_1 + X_2 + X_3.">S = X_1 + X_2 + X_3.</div>
+          <p data-source-line="37">这一步非常关键：如果三个部件是同时运行、坏一个就停机，系统寿命是 <span data-tex="\min(X_1, X_2, X_3)">\min(X_1, X_2, X_3)</span>，那仍然是单一指数分布；但现在是先后串联接力，总时长 <span data-tex="S">S</span> 的分布形状会彻底改变——刚开始时几乎不可能瞬间连闯三关，所以它在 <span data-tex="t=0">t=0</span> 附近的完成概率极低，不再像单个指数分布那样“一开工就有最高失效率”。</p>
+        </section>
+        <section class="reader-beat" id="step-single-exp" aria-labelledby="step-single-exp-heading">
+          <h3 id="step-single-exp-heading" data-source-line="39"><button type="button" data-beat="step-single-exp">Step 2 · <code>step-single-exp</code>｜单段基础：每一段自己服从 <span data-tex="\mathrm{Exp}(1/10)">\mathrm{Exp}(1/10)</span></button></h3>
+          <p data-source-line="40">在把三段拼起来之前，先看清楚其中任意一段 <span data-tex="X_i">X_i</span> 的性质。因为 <span data-tex="E[X_i] = 10">E[X_i] = 10</span> 分钟，速率参数 <span data-tex="\lambda = 1/10">\lambda = 1/10</span>，单段的概率密度与生存函数分别是：</p>
+          <div class="reader-equation" data-source-line="41" data-display data-tex="f_X(x) = \frac{1}{10}e^{-x/10}\quad(x \ge 0), \qquad P(X_i &gt; t) = \int_t^\infty \frac{1}{10}e^{-x/10}\,dx = e^{-t/10}.">f_X(x) = \frac{1}{10}e^{-x/10}\quad(x \ge 0), \qquad P(X_i &gt; t) = \int_t^\infty \frac{1}{10}e^{-x/10}\,dx = e^{-t/10}.</div>
+          <p data-source-line="42">对<strong>单个阶段</strong>而言，指数分布满足无记忆性：只要你确定当前正停在这一段里，无论它已经耗了多久，这一段剩下的耗时仍然服从 <span data-tex="\mathrm{Exp}(1/10)">\mathrm{Exp}(1/10)</span>。记住这条性质——后面第 8 步我们会专门用它来验证最终答案。</p>
+        </section>
+        <section class="reader-beat" id="step-poisson-bridge" aria-labelledby="step-poisson-bridge-heading">
+          <h3 id="step-poisson-bridge-heading" data-source-line="44"><button type="button" data-beat="step-poisson-bridge">Step 3 · <code>step-poisson-bridge</code>｜最关键的桥梁：把三段接力翻译成泊松计数 <span data-tex="N(t)">N(t)</span></button></h3>
+          <p data-source-line="45">直接把三个连续随机变量做两次卷积求 <span data-tex="P(X_1+X_2+X_3 &gt; t)">P(X_1+X_2+X_3 &gt; t)</span> 并不顺手，但指数分布与泊松过程之间有一条严丝合缝的等价桥梁。把每一次“某阶段恰好完工”视作一次到达事件：因为相邻两次完工的间隔 <span data-tex="X_1, X_2, X_3">X_1, X_2, X_3</span> 相互独立且都服从 <span data-tex="\mathrm{Exp}(\lambda)">\mathrm{Exp}(\lambda)</span>，截至时刻 <span data-tex="t">t</span> 已经完成的阶段总数 <span data-tex="N(t)">N(t)</span> 就服从参数为 <span data-tex="\lambda t = t/10">\lambda t = t/10</span> 的泊松分布：</p>
+          <div class="reader-equation" data-source-line="46" data-display data-tex="N(t) \sim \mathrm{Poisson}(\lambda t), \qquad P\big(N(t) = k\big) = \frac{(\lambda t)^k}{k!}e^{-\lambda t}\quad(k = 0,1,2,\ldots).">N(t) \sim \mathrm{Poisson}(\lambda t), \qquad P\big(N(t) = k\big) = \frac{(\lambda t)^k}{k!}e^{-\lambda t}\quad(k = 0,1,2,\ldots).</div>
+          <p data-source-line="47">现在把不等式翻译成计数语言：“到时刻 <span data-tex="t">t</span> 为止，三段维修还没全部完成（<span data-tex="S &gt; t">S &gt; t</span>）”，当且仅当“截至时刻 <span data-tex="t">t</span>，完成的阶段数还不到 3 个”：</p>
+          <div class="reader-equation" data-source-line="48" data-display data-tex="\{S &gt; t\} \;\Longleftrightarrow\; \{N(t) \le 2\} \;=\; \{N(t)=0\} \cup \{N(t)=1\} \cup \{N(t)=2\}.">\{S &gt; t\} \;\Longleftrightarrow\; \{N(t) \le 2\} \;=\; \{N(t)=0\} \cup \{N(t)=1\} \cup \{N(t)=2\}.</div>
+          <p data-source-line="49">这三个事件两两互斥：分别对应“一个都没干完（卡在第 1 段）”、“干完 1 个（卡在第 2 段）”、“干完 2 个（卡在第 3 段）”。</p>
+          <aside class="reader-note"><strong>计数约定补注</strong> · 这里的 <span data-tex="N(t)">N(t)</span> 指辅助泊松过程的到达数。第三次到达对应维修完成，此后可延拓独立指数间隔，因此在维修未完成的事件上，<span data-tex="N(t)">N(t)</span> 正好等于实际已完成的阶段数。</aside>
+        </section>
+        <section class="reader-beat" id="step-erlang-sum" aria-labelledby="step-erlang-sum-heading">
+          <h3 id="step-erlang-sum-heading" data-source-line="51"><button type="button" data-beat="step-erlang-sum">Step 4 · <code>step-erlang-sum</code>｜三项展开：得到完整的 Erlang<span data-tex="(3, 1/10)">(3, 1/10)</span> 生存函数（并附积分核验）</button></h3>
+          <p data-source-line="52">把上面三个互斥事件的概率直接相加，立即得到总维修时长 <span data-tex="S">S</span> 的生存函数：</p>
+          <div class="reader-equation" data-source-line="53" data-display data-tex="P(S &gt; t) = P(N(t)=0) + P(N(t)=1) + P(N(t)=2) = e^{-t/10}\!\left(1 + \frac{t}{10} + \frac{t^2}{200}\right)\quad(t \ge 0).">P(S &gt; t) = P(N(t)=0) + P(N(t)=1) + P(N(t)=2) = e^{-t/10}\!\left(1 + \frac{t}{10} + \frac{t^2}{200}\right)\quad(t \ge 0).</div>
+          <p data-source-line="54">这里的每一项都有清晰的实体意义，不是凭空凑出来的多项式：</p>
+          <ul>
+            <li data-source-line="55"><span data-tex="e^{-t/10}">e^{-t/10}</span> 是到时刻 <span data-tex="t">t</span> 仍卡在第 1 段的概率；</li>
+            <li data-source-line="56"><span data-tex="\frac{t}{10}e^{-t/10}">\frac{t}{10}e^{-t/10}</span> 是到时刻 <span data-tex="t">t</span> 正处在第 2 段的概率；</li>
+            <li data-source-line="57"><span data-tex="\frac{t^2}{200}e^{-t/10}">\frac{t^2}{200}e^{-t/10}</span> 是到时刻 <span data-tex="t">t</span> 正处在第 3 段的概率。</li>
+          </ul>
+          <p data-source-line="59"><strong>用密度函数直接积分交叉核验</strong>：3 个独立同速率 <span data-tex="\mathrm{Exp}(\lambda)">\mathrm{Exp}(\lambda)</span> 之和服从 <span data-tex="\mathrm{Gamma}(3, \lambda)">\mathrm{Gamma}(3, \lambda)</span>（即 3 阶 Erlang 分布），密度为 <span data-tex="f_S(x) = \frac{\lambda^3 x^2}{2!}e^{-\lambda x}">f_S(x) = \frac{\lambda^3 x^2}{2!}e^{-\lambda x}</span>。做两次分部积分：</p>
+          <div class="reader-equation" data-source-line="60" data-display data-tex="\int_t^\infty \frac{\lambda^3 x^2}{2}e^{-\lambda x}\,dx = \left[-e^{-\lambda x}\!\left(\frac{\lambda^2 x^2}{2} + \lambda x + 1\right)\right]_t^\infty = e^{-\lambda t}\!\left(1 + \lambda t + \frac{(\lambda t)^2}{2}\right),">\int_t^\infty \frac{\lambda^3 x^2}{2}e^{-\lambda x}\,dx = \left[-e^{-\lambda x}\!\left(\frac{\lambda^2 x^2}{2} + \lambda x + 1\right)\right]_t^\infty = e^{-\lambda t}\!\left(1 + \lambda t + \frac{(\lambda t)^2}{2}\right),</div>
+          <p data-source-line="61">代入 <span data-tex="\lambda = 1/10">\lambda = 1/10</span> 与泊松计数法一字不差。</p>
+        </section>
+        <section class="reader-beat" id="step-t20-denom" aria-labelledby="step-t20-denom-heading">
+          <h3 id="step-t20-denom-heading" data-source-line="63"><button type="button" data-beat="step-t20-denom">Step 5 · <code>step-t20-denom</code>｜在 <span data-tex="t = 20">t = 20</span> 分钟处切一刀：算出条件事件的分母 <span data-tex="P(S &gt; 20)">P(S &gt; 20)</span></button></h3>
+          <p data-source-line="64">现在回到题目给出的已知条件：“维修已经进行了 <span data-tex="20">20</span> 分钟仍未完成”，即事件 <span data-tex="\{S &gt; 20\}">\{S &gt; 20\}</span>。把 <span data-tex="t = 20">t = 20</span>（此时无量纲量 <span data-tex="\lambda t = 20/10 = 2">\lambda t = 20/10 = 2</span>）分别代入三项：</p>
+          <ul>
+            <li data-source-line="65">停在第 1 段：<span data-tex="P(N(20)=0) = e^{-2} \approx 0.1353">P(N(20)=0) = e^{-2} \approx 0.1353</span>；</li>
+            <li data-source-line="66">停在第 2 段：<span data-tex="P(N(20)=1) = 2e^{-2} \approx 0.2707">P(N(20)=1) = 2e^{-2} \approx 0.2707</span>；</li>
+            <li data-source-line="67">停在第 3 段：<span data-tex="P(N(20)=2) = \frac{2^2}{2}e^{-2} = 2e^{-2} \approx 0.2707">P(N(20)=2) = \frac{2^2}{2}e^{-2} = 2e^{-2} \approx 0.2707</span>。</li>
+          </ul>
+          <p data-source-line="69">三项求和即条件概率的分母：</p>
+          <div class="reader-equation" data-source-line="70" data-display data-tex="P(S &gt; 20) = (1 + 2 + 2)e^{-2} = 5e^{-2} \approx 0.6767.">P(S &gt; 20) = (1 + 2 + 2)e^{-2} = 5e^{-2} \approx 0.6767.</div>
+          <p data-source-line="71">也就是说，在所有开工的维修任务里，大约有 <span data-tex="67.67\%">67.67\%</span> 会在第 20 分钟时仍处于未完工状态，其余 <span data-tex="32.33\%">32.33\%</span> 已经提前修完并被条件事件剔除。</p>
+        </section>
+        <section class="reader-beat" id="step-posterior" aria-labelledby="step-posterior-heading">
+          <h3 id="step-posterior-heading" data-source-line="73"><button type="button" data-beat="step-posterior">Step 6 · <code>step-posterior</code>｜核心转折：20 分钟未完工时，维修最可能正卡在哪一段？</button></h3>
+          <p data-source-line="74">条件事件 <span data-tex="\{S &gt; 20\}">\{S &gt; 20\}</span> 丢掉了那 <span data-tex="32.33\%">32.33\%</span> 已经完工的样本，剩下的 <span data-tex="5e^{-2}">5e^{-2}</span> 成为新的样本空间（总权重重新归一化为 <span data-tex="1">1</span>）。将三段各自的概率除以分母 <span data-tex="5e^{-2}">5e^{-2}</span>，公因子 <span data-tex="e^{-2}">e^{-2}</span> 约去，立刻得到在 <span data-tex="t = 20">t = 20</span> 分钟时刻的<strong>条件后验阶段分布</strong>：</p>
+          <div class="reader-equation" data-source-line="75" data-display data-tex="P\big(N(20)=0 \mid S&gt;20\big) = \frac{1}{5} = 20\%, \qquad P\big(N(20)=1 \mid S&gt;20\big) = \frac{2}{5} = 40\%, \qquad P\big(N(20)=2 \mid S&gt;20\big) = \frac{2}{5} = 40\%.">P\big(N(20)=0 \mid S&gt;20\big) = \frac{1}{5} = 20\%, \qquad P\big(N(20)=1 \mid S&gt;20\big) = \frac{2}{5} = 40\%, \qquad P\big(N(20)=2 \mid S&gt;20\big) = \frac{2}{5} = 40\%.</div>
+          <p data-source-line="76">这组 <span data-tex="1 : 2 : 2">1 : 2 : 2</span> 的比例是整道题最核心的物理直觉：因为已经过去了 20 分钟，只知道“没修完”，却不知道具体进度——其中有五分之一居然还在第 1 段（后面整整还要熬过 3 段），五分之二在第 2 段（还要熬 2 段），只有五分之二进了最后第 3 段（只剩 1 段）。<strong>正是因为“已耗时 20 分钟”改变了你对当前隐状态的判断，整体总时长 <span data-tex="S">S</span> 不可能像单段指数分布那样把时钟归零。</strong></p>
+        </section>
+        <section class="reader-beat" id="step-t40-num" aria-labelledby="step-t40-num-heading">
+          <h3 id="step-t40-num-heading" data-source-line="78"><button type="button" data-beat="step-t40-num">Step 7 · <code>step-t40-num</code>｜求分子：为什么 <span data-tex="\{S &gt; 40\} \cap \{S &gt; 20\}">\{S &gt; 40\} \cap \{S &gt; 20\}</span> 直接等于 <span data-tex="\{S &gt; 40\}">\{S &gt; 40\}</span></button></h3>
+          <p data-source-line="79">题目要求的是“已知 20 分钟未完，还需要超过 <span data-tex="\Delta s = 20">\Delta s = 20</span> 分钟”，也就是总时长超过 <span data-tex="20 + 20 = 40">20 + 20 = 40</span> 分钟：</p>
+          <div class="reader-equation" data-source-line="80" data-display data-tex="P(S &gt; 20 + \Delta s \mid S &gt; 20) = \frac{P(S &gt; 40 \text{ 且 } S &gt; 20)}{P(S &gt; 20)}.">P(S &gt; 20 + \Delta s \mid S &gt; 20) = \frac{P(S &gt; 40 \text{ 且 } S &gt; 20)}{P(S &gt; 20)}.</div>
+          <p data-source-line="81">因为凡是总时长超过 40 分钟的维修，必然在 20 分钟时也还没修完，即事件满足严格包含关系 <span data-tex="\{S &gt; 40\} \subset \{S &gt; 20\}">\{S &gt; 40\} \subset \{S &gt; 20\}</span>，所以交集直接化简为 <span data-tex="\{S &gt; 40\}">\{S &gt; 40\}</span>。把 <span data-tex="t = 40">t = 40</span>（<span data-tex="\lambda t = 4">\lambda t = 4</span>）代入生存函数：</p>
+          <ul>
+            <li data-source-line="82">40 分钟仍卡在第 1 段：<span data-tex="P(N(40)=0) = e^{-4}">P(N(40)=0) = e^{-4}</span>；</li>
+            <li data-source-line="83">40 分钟卡在第 2 段：<span data-tex="P(N(40)=1) = 4e^{-4}">P(N(40)=1) = 4e^{-4}</span>；</li>
+            <li data-source-line="84">40 分钟卡在第 3 段：<span data-tex="P(N(40)=2) = \frac{4^2}{2}e^{-4} = 8e^{-4}">P(N(40)=2) = \frac{4^2}{2}e^{-4} = 8e^{-4}</span>。</li>
+          </ul>
+          <p data-source-line="86">三项求和得到分子：</p>
+          <div class="reader-equation" data-source-line="87" data-display data-tex="P(S &gt; 40) = (1 + 4 + 8)e^{-4} = 13e^{-4} \approx 0.2381.">P(S &gt; 40) = (1 + 4 + 8)e^{-4} = 13e^{-4} \approx 0.2381.</div>
+        </section>
+        <section class="reader-beat" id="step-cross-check" aria-labelledby="step-cross-check-heading">
+          <h3 id="step-cross-check-heading" data-source-line="89"><button type="button" data-beat="step-cross-check">Step 8 · <code>step-cross-check</code>｜最终相除，并用“三层分头续跑”交叉印证</button></h3>
+          <p data-source-line="90">直接将分子除以分母：</p>
+          <div class="reader-equation" data-source-line="91" data-display data-tex="P(S &gt; 40 \mid S &gt; 20) = \frac{P(S &gt; 40)}{P(S &gt; 20)} = \frac{13e^{-4}}{5e^{-2}} = \frac{13}{5}e^{-2} \approx 0.3519.">P(S &gt; 40 \mid S &gt; 20) = \frac{P(S &gt; 40)}{P(S &gt; 20)} = \frac{13e^{-4}}{5e^{-2}} = \frac{13}{5}e^{-2} \approx 0.3519.</div>
+          <p data-source-line="93"><strong>为什么恰好等于 <span data-tex="\frac{13}{5}e^{-2}">\frac{13}{5}e^{-2}</span>？用 Step 6 的后验权重 + Step 2 的单段无记忆性再算一遍！</strong></p>
+          <p data-source-line="94">因为每一段本身都是无记忆的 <span data-tex="\mathrm{Exp}(1/10)">\mathrm{Exp}(1/10)</span>，站在 <span data-tex="t = 20">t = 20</span> 分钟这个节点，不管当前那一段已经修了多久，它的<strong>剩余耗时</strong>都像刚开工一样服从 <span data-tex="\mathrm{Exp}(1/10)">\mathrm{Exp}(1/10)</span>。于是三层群体各自再撑过 <span data-tex="\Delta s = 20">\Delta s = 20</span> 分钟（<span data-tex="\lambda \Delta s = 2">\lambda \Delta s = 2</span>）的概率分别是：</p>
+          <ol>
+            <li data-source-line="95"><strong>卡在第 1 段的 <span data-tex="1/5">1/5</span> 群体</strong>（还剩 3 个完整指数阶段）：再撑超过 20 分钟的概率为 <span data-tex="(1 + 2 + 2)e^{-2} = 5e^{-2}">(1 + 2 + 2)e^{-2} = 5e^{-2}</span>；</li>
+            <li data-source-line="96"><strong>卡在第 2 段的 <span data-tex="2/5">2/5</span> 群体</strong>（还剩 2 个完整指数阶段）：再撑超过 20 分钟的概率为 <span data-tex="(1 + 2)e^{-2} = 3e^{-2}">(1 + 2)e^{-2} = 3e^{-2}</span>；</li>
+            <li data-source-line="97"><strong>卡在第 3 段的 <span data-tex="2/5">2/5</span> 群体</strong>（只剩最后 1 个指数阶段）：再撑超过 20 分钟的概率为 <span data-tex="e^{-2}">e^{-2}</span>。</li>
+          </ol>
+          <p data-source-line="99">按全概率公式加权合并：</p>
+          <div class="reader-equation" data-source-line="100" data-display data-tex="P(S &gt; 40 \mid S &gt; 20) = \frac{1}{5}\cdot 5e^{-2} + \frac{2}{5}\cdot 3e^{-2} + \frac{2}{5}\cdot 1e^{-2} = \frac{5 + 6 + 2}{5}e^{-2} = \frac{13}{5}e^{-2} \approx 0.3519.">P(S &gt; 40 \mid S &gt; 20) = \frac{1}{5}\cdot 5e^{-2} + \frac{2}{5}\cdot 3e^{-2} + \frac{2}{5}\cdot 1e^{-2} = \frac{5 + 6 + 2}{5}e^{-2} = \frac{13}{5}e^{-2} \approx 0.3519.</div>
+          <p data-source-line="101">这一步把公式彻底打穿了：你看清了 <span data-tex="\frac{13}{5}">\frac{13}{5}</span> 里的“<span data-tex="5 + 6 + 2">5 + 6 + 2</span>”分别来自哪一层——如果有人误套无记忆性写成 <span data-tex="e^{-2} \approx 0.1353">e^{-2} \approx 0.1353</span>，本质上是在暗中假定 <span data-tex="100\%">100\%</span> 的未完工样本都已经进了最后第 3 段，漏掉了前面两层还在排队的剩余工作量。</p>
+        </section>
+        <section class="reader-beat" id="step-param-sweep" aria-labelledby="step-param-sweep-heading">
+          <h3 id="step-param-sweep-heading" data-source-line="103"><button type="button" data-beat="step-param-sweep">Step 9 · <code>step-param-sweep</code>｜改变额外等待时长 <span data-tex="\Delta s">\Delta s</span>：检查边界与极限行为</button></h3>
+          <p data-source-line="104">把 <span data-tex="\Delta s">\Delta s</span> 从原题的 <span data-tex="20">20</span> 分钟推广到任意 <span data-tex="\Delta s \ge 0">\Delta s \ge 0</span>，记 <span data-tex="u = \Delta s / 10">u = \Delta s / 10</span>，用同样的三层续跑公式可写出任意 <span data-tex="\Delta s">\Delta s</span> 的解析解：</p>
+          <div class="reader-equation" data-source-line="105" data-display data-tex="P(S &gt; 20 + \Delta s \mid S &gt; 20) = e^{-u}\!\left(\frac{1}{5}\!\left(1+u+\frac{u^2}{2}\right) + \frac{2}{5}(1+u) + \frac{2}{5}\right) = e^{-u}\!\left(1 + \frac{3}{5}u + \frac{1}{10}u^2\right).">P(S &gt; 20 + \Delta s \mid S &gt; 20) = e^{-u}\!\left(\frac{1}{5}\!\left(1+u+\frac{u^2}{2}\right) + \frac{2}{5}(1+u) + \frac{2}{5}\right) = e^{-u}\!\left(1 + \frac{3}{5}u + \frac{1}{10}u^2\right).</div>
+          <p data-source-line="106">做两个边界检验确认公式无误：</p>
+          <ul>
+            <li data-source-line="107">当 <span data-tex="\Delta s = 0">\Delta s = 0</span>（<span data-tex="u = 0">u = 0</span>）：上式严格等于 <span data-tex="1">1</span>（已知超过 20 分钟，再超过 0 分钟的概率必为 1）；</li>
+            <li data-source-line="108">当 <span data-tex="\Delta s = 20">\Delta s = 20</span>（<span data-tex="u = 2">u = 2</span>）：上式给出 <span data-tex="e^{-2}(1 + 6/5 + 4/10) = \frac{13}{5}e^{-2} \approx 0.3519">e^{-2}(1 + 6/5 + 4/10) = \frac{13}{5}e^{-2} \approx 0.3519</span>，与直接相除完全一致；</li>
+            <li data-source-line="109">对任何 <span data-tex="\Delta s &gt; 0">\Delta s &gt; 0</span>，括号内的多项式因子 <span data-tex="1 + \frac{3}{5}u + \frac{1}{10}u^2">1 + \frac{3}{5}u + \frac{1}{10}u^2</span> 严格大于 <span data-tex="1">1</span>，因此三阶段条件生存概率恒高于单阶段估计 <span data-tex="e^{-u}">e^{-u}</span>。</li>
+          </ul>
+          <div class="live-check">
+            <div class="wait-control">
+              <label for="wait">额外等待时长 <span data-tex="\Delta s">Δs</span>（分钟）</label>
+              <output for="wait" data-param-output="wait">20</output>
+              <input id="wait" data-param="wait" type="range" min="0" max="45" step="1" value="20">
+              <div class="wait-endpoints" aria-hidden="true"><span>0</span><span>45</span></div>
+            </div>
+            <table>
+              <caption>三层续跑交叉印证</caption>
+              <thead>
+                <tr><th scope="col">所在阶段</th><th scope="col">后验权重</th><th scope="col">续跑概率</th><th scope="col">加权贡献</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">第 1 段</th><td data-weight="0">0.2000</td><td data-survival="0">0.6767</td><td data-contribution="0">0.1353</td></tr>
+                <tr><th scope="row">第 2 段</th><td data-weight="1">0.4000</td><td data-survival="1">0.4060</td><td data-contribution="1">0.1624</td></tr>
+                <tr><th scope="row">第 3 段</th><td data-weight="2">0.4000</td><td data-survival="2">0.1353</td><td data-contribution="2">0.0541</td></tr>
+              </tbody>
+              <tfoot><tr><th scope="row" colspan="3">条件生存概率</th><td id="live-total">0.3519</td></tr></tfoot>
+            </table>
+            <p class="live-reference">单阶段估计 <span data-tex="e^{-u}">e^{-u}</span> <output id="live-exponential">0.1353</output></p>
+          </div>
+        </section>
+      </section>
+      <hr data-source-line="111">
+      <section class="chapter">
+        <h2 data-source-line="113">三、英文标准解答（English Solution）</h2>
+          <p data-source-line="115" lang="en">Let <span data-tex="X_1, X_2, X_3 \stackrel{\text{i.i.d.}}{\sim} \mathrm{Exp}(1/10)">X_1, X_2, X_3 \stackrel{\text{i.i.d.}}{\sim} \mathrm{Exp}(1/10)</span> be the durations (in minutes) of the three successive repair stages, and let <span data-tex="S = X_1 + X_2 + X_3 \sim \mathrm{Erlang}(3, 1/10)">S = X_1 + X_2 + X_3 \sim \mathrm{Erlang}(3, 1/10)</span> be the total duration. Viewing stage completions as arrivals in a Poisson process <span data-tex="N(t)">N(t)</span> of rate <span data-tex="\lambda = 1/10">\lambda = 1/10</span>, we have <span data-tex="\{S &gt; t\} \iff \{N(t) \le 2\}">\{S &gt; t\} \iff \{N(t) \le 2\}</span>, hence for <span data-tex="t \ge 0">t \ge 0</span>,</p>
+          <div class="reader-equation" data-source-line="116" data-display data-tex="P(S &gt; t) = \sum_{k=0}^{2}\frac{(t/10)^k}{k!}e^{-t/10} = e^{-t/10}\!\left(1 + \frac{t}{10} + \frac{t^2}{200}\right).">P(S &gt; t) = \sum_{k=0}^{2}\frac{(t/10)^k}{k!}e^{-t/10} = e^{-t/10}\!\left(1 + \frac{t}{10} + \frac{t^2}{200}\right).</div>
+          <p data-source-line="117" lang="en">In particular, <span data-tex="P(S &gt; 20) = 5e^{-2}">P(S &gt; 20) = 5e^{-2}</span> and <span data-tex="P(S &gt; 40) = 13e^{-4}">P(S &gt; 40) = 13e^{-4}</span>. Since <span data-tex="\{S &gt; 40\} \subset \{S &gt; 20\}">\{S &gt; 40\} \subset \{S &gt; 20\}</span>,</p>
+          <div class="reader-equation" data-source-line="118" data-display data-tex="P(S &gt; 40 \mid S &gt; 20) = \frac{P(S &gt; 40)}{P(S &gt; 20)} = \frac{13e^{-4}}{5e^{-2}} = \frac{13}{5}e^{-2} \approx 0.3519.">P(S &gt; 40 \mid S &gt; 20) = \frac{P(S &gt; 40)}{P(S &gt; 20)} = \frac{13e^{-4}}{5e^{-2}} = \frac{13}{5}e^{-2} \approx 0.3519.</div>
+          <p data-source-line="119" lang="en">Equivalently, conditional on <span data-tex="S &gt; 20">S &gt; 20</span>, the posterior distribution of the number of completed stages <span data-tex="N(20) \in \{0,1,2\}">N(20) \in \{0,1,2\}</span> is <span data-tex="(1/5,\,2/5,\,2/5)">(1/5,\,2/5,\,2/5)</span>. By memorylessness of the active exponential stage,</p>
+          <div class="reader-equation" data-source-line="120" data-display data-tex="P(S &gt; 40 \mid S &gt; 20) = \frac{1}{5}(5e^{-2}) + \frac{2}{5}(3e^{-2}) + \frac{2}{5}(e^{-2}) = \frac{13}{5}e^{-2} \approx 0.3519.">P(S &gt; 40 \mid S &gt; 20) = \frac{1}{5}(5e^{-2}) + \frac{2}{5}(3e^{-2}) + \frac{2}{5}(e^{-2}) = \frac{13}{5}e^{-2} \approx 0.3519.</div>
+      </section>
+    </article>
+  </main>
+</body>
+</html>

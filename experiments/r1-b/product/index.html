@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>从寿命到尾概率 · Assignment 10（方案 B：因果节拍导演协议）</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../../kit/katex/katex.min.css">
+  <link rel="stylesheet" href="../kit/beat-director.css">
+  <script type="importmap">{"imports":{"three":"../../../kit/vendor/three/three.module.js","katex":"../../../kit/katex/katex.mjs"}}</script>
+</head>
+<body>
+  <main id="book" class="cb bd">
+    <header class="bd-top">
+      <span class="bd-brand">DIMENSIFY / ASSIGNMENT 10</span>
+      <nav aria-label="题目"><button type="button" data-bd-section="§10.1">§10.1</button><button type="button" data-bd-section="§10.3">§10.3</button></nav>
+      <button type="button" class="bd-theme" aria-pressed="false">◐</button>
+    </header>
+    <div class="bd-layout">
+      <article class="bd-reader" aria-label="课文">
+        <div class="bd-pages">
+          <header class="bd-cover">
+            <small>Assignment 10 · 方案 B：因果节拍导演协议</small>
+            <h1>从寿命到尾概率</h1>
+            <p>同样是「已经等了 20」：串联系统为何能重置时钟，三阶段维修为何仍要追问当前进度？</p>
+          </header>
+          <div id="chapters"></div>
+        </div>
+      </article>
+      <aside class="bd-stage" aria-label="因果节拍舞台">
+        <header class="bd-stage-head">
+          <div><span class="bd-beat-section"></span><h2 class="bd-beat-title"></h2></div>
+          <span class="bd-ghost-status" hidden></span>
+        </header>
+        <div class="bd-viewport"></div>
+        <div class="bd-equation-bar"><div class="bd-stage-formula"></div><output class="bd-result"></output></div>
+        <div class="bd-parameters">
+          <label class="bd-param" hidden>额外寿命 Δt <input type="range" data-bd-param="extraHours" min="5" max="40" step="1"><output></output></label>
+          <label class="bd-param" hidden>额外维修 Δs <input type="range" data-bd-param="extraMinutes" min="5" max="44" step="1"><output></output></label>
+        </div>
+        <div class="bd-controls">
+          <div class="bd-transport">
+            <button type="button" class="bd-prev">‹</button><button type="button" class="bd-play"></button><button type="button" class="bd-reverse" aria-pressed="false"></button><button type="button" class="bd-next">›</button>
+            <input class="bd-timeline" type="range"><span class="bd-position"></span>
+          </div>
+          <nav class="bd-beats" aria-label="推导节拍"></nav>
+        </div>
+      </aside>
+    </div>
+  </main>
+  <script type="module">
+    import { mountBook } from './book.js';
+    window.beatBook = mountBook(document.querySelector('#book'));
+  </script>
+</body>
+</html>

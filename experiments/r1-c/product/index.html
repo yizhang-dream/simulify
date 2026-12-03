@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>从寿命到尾概率 · Assignment 10（方案 C：分镜契约与语义门禁）</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../../kit/katex/katex.min.css">
+  <link rel="stylesheet" href="../../../kit/coral-book-4d.css">
+  <script type="importmap">{
+    "imports": {
+      "three": "../../../kit/vendor/three/three.module.js",
+      "katex": "../../../kit/katex/katex.mjs"
+    }
+  }</script>
+  <style>
+    .cb-ticks button:first-child { transform: none; }
+    .cb-ticks button:last-child { transform: translateX(-100%); }
+    .cb-stagehead > div { min-width: 0; }
+  </style>
+</head>
+<body>
+  <main id="book"></main>
+  <script type="module">
+    import { mountCoralBook } from '../../../kit/coral-book-4d.js';
+    import { book } from './book.js';
+    window.coralBook = mountCoralBook(document.querySelector('#book'), book);
+    coralBook.setGhost(true);
+    coralBook.setTheme(matchMedia("(prefers-color-scheme: dark)").matches);
+  </script>
+</body>
+</html>

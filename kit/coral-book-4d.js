@@ -120,6 +120,40 @@ export function createCoralStage(host, options = {}) {
     parent.add(mesh);
     return mesh;
   }
+  function setCamera(pose = {}) {
+    cameraMove = null;
+    const prevDamping = orbit.enableDamping;
+    orbit.enableDamping = false;
+    if (pose.target) {
+      if (pose.target.isVector3) orbit.target.copy(pose.target);
+      else orbit.target.fromArray(pose.target);
+    } else {
+      orbit.target.copy(home);
+    }
+    const base = new THREE.Spherical().setFromVector3(homeOffset);
+    const radius = pose.radius ?? base.radius;
+    const phi = clamp(pose.phi ?? base.phi, 0.005, Math.PI / 2);
+    const theta = pose.theta ?? base.theta;
+    sphere.set(radius, phi, theta);
+    camera.position.setFromSpherical(sphere).add(orbit.target);
+    if (Number.isFinite(pose.zoom)) {
+      camera.zoom = clamp(pose.zoom, orbit.minZoom, orbit.maxZoom);
+      camera.updateProjectionMatrix();
+    }
+    orbit.update();
+    orbit.enableDamping = prevDamping;
+    moved = true;
+  }
+  function getCamera() {
+    const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(orbit.target));
+    return {
+      target: orbit.target.toArray(),
+      radius: s.radius,
+      phi: s.phi,
+      theta: s.theta,
+      zoom: camera.zoom,
+    };
+  }
   function view(name) {
     // Drain orbit inertia before interpolating, preserving the current visible pose.
     const pose = camera.position.clone(), damping = orbit.enableDamping;
@@ -333,7 +367,7 @@ export function createCoralStage(host, options = {}) {
   return {
     scene, camera, renderer, canvas, orbit, dpr, line, ghostFill, ghostEdge, grid,
     material, arc, carrier, bar, pick, projectNotes,
-    solid, dropShadow, view, stepCamera, projectNote, render, theme, dispose,
+    solid, dropShadow, view, setCamera, getCamera, stepCamera, projectNote, render, theme, dispose,
     get cameraMoving() { return cameraMove !== null; },
     markDirty() { moved = true; },
   };
@@ -405,8 +439,8 @@ function pathFor(edge, states, actions) {
   return new JoinedArc(ordinary, new THREE.QuadraticBezierCurve3(fork,control,end), split, split);
 }
 
-export function createCoralBoard(host, states, actions, { onHoverState, onSelectState } = {}) {
-  const stage = createCoralStage(host, { ariaLabel: '立体网格，可拖动旋转或使用视角按钮' });
+export function createCoralBoard(host, states, actions, { onHoverState, onSelectState, onOrbitStart } = {}) {
+  const stage = createCoralStage(host, { ariaLabel: '立体网格，可拖动旋转或使用视角按钮', onOrbitStart });
   const { scene, renderer, solid, line } = stage;
   const box = new THREE.BoxGeometry(), cylinder = new THREE.CylinderGeometry(.5, .5, 1, 32);
   const basic = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, opacity, transparent: true });
@@ -511,7 +545,7 @@ export function createCoralBoard(host, states, actions, { onHoverState, onSelect
     stage.projectNotes(notes);
   }
   return {
-    draw, view: stage.view,
+    draw, view: stage.view, setCamera: stage.setCamera, getCamera: stage.getCamera, stage,
     get cameraMoving() { return stage.cameraMoving; },
     theme(dark) {
       stage.theme(dark);

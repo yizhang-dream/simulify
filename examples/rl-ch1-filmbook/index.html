@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const q = new URLSearchParams(location.search).get('theme');
+      const saved = q === 'light' || q === 'dark' ? q : localStorage.getItem('dimensify-color-scheme');
+      if (saved === 'light' || saved === 'dark') {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch {}
+  </script>
+  <title>网格世界的概率流 · Dimensify FilmBook</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../../kit/katex/katex.min.css">
+  <link rel="stylesheet" href="../../kit/film-book.css">
+  <script type="importmap">{
+    "imports": {
+      "three": "../../kit/vendor/three/three.module.js",
+      "katex": "../../kit/katex/katex.mjs"
+    }
+  }</script>
+</head>
+<body>
+  <main id="app"></main>
+  <script type="module">
+    import { mountFilmBook } from '../../kit/film-book.js';
+    import { filmBook } from './book.js';
+    mountFilmBook(document.querySelector('#app'), filmBook);
+  </script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+@import url('../../../kit/coral-book-4d.css');
+@import url('../../../kit/katex/katex.min.css');
+
+.cb.d4 {
+  display: grid;
+  grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr);
+  min-height: 100dvh;
+  align-content: start;
+  align-items: start;
+  gap: clamp(16px, 2vw, 32px);
+  padding: clamp(14px, 2vw, 28px);
+}
+
+.d4 [data-d4-reader] {
+  width: 100%;
+  max-width: 72ch;
+  min-width: 0;
+  margin-inline: auto;
+  padding-inline: clamp(0px, 2vw, 26px);
+  overflow-wrap: anywhere;
+  font: 400 17px/1.7 var(--serif);
+}
+
+.d4 [data-d4-reader] h1 { font: 700 clamp(2rem, 4vw, 4rem)/1.12 var(--serif); margin: .3em 0 .5em; }
+.d4 [data-d4-reader] h2 { font: 700 clamp(1.4rem, 2.5vw, 2.35rem)/1.23 var(--serif); }
+.d4 [data-d4-reader] :is(section, hr) { border-color: var(--rule); }
+.d4 [data-d4-reader] table { max-width: 100%; border-collapse: collapse; font: 14px/1.5 var(--sans); }
+.d4 [data-d4-reader] :is(th, td) { padding: .4rem .55rem; border-bottom: 1px solid var(--rule); text-align: start; }
+.d4 [data-d4-reader] [data-display], .d4-formula { max-width: 100%; overflow-x: auto; }
+.d4 [data-d4-reader] :is(img, video, input, select) { max-width: 100%; }
+.d4 [data-param] { accent-color: var(--stripe); }
+.d4 [data-beat] { cursor: pointer; }
+.d4 [data-d4-reader] [data-beat] { scroll-margin: 1rem; }
+.d4 [data-d4-reader] :is(button, a, span)[data-beat] { color: var(--accent); text-decoration: underline dotted; text-underline-offset: .18em; }
+.d4 [data-beat][aria-current='step'] { background: var(--blush); color: var(--accent); }
+.d4 [data-beat][aria-current='step']:is(p, tr, li) { box-shadow: inset 2px 0 var(--stripe); }
+
+.d4-stage {
+  position: sticky;
+  inset-block-start: clamp(14px, 2vw, 28px);
+  display: grid;
+  grid-template-rows: auto minmax(220px, 1fr) auto auto auto;
+  height: calc(100dvh - clamp(28px, 4vw, 56px));
+  min-height: 440px;
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+}
+
+.d4-heading, .d4-transport, .d4-beats { display: flex; align-items: center; gap: .4rem; padding: .45rem .7rem; min-width: 0; }
+.d4-heading { padding: .75rem; border-bottom: 1px solid var(--rule); block-size: 4.8rem; }
+.d4-title { flex: 1; min-width: 0; max-height: 100%; margin: 0; overflow: auto; overflow-wrap: anywhere; font: 700 clamp(1.15rem, 2.1vw, 1.9rem)/1.16 var(--serif); }
+.d4-stage button { padding: .3rem .55rem; border: 1px solid var(--rule); min-height: 36px; line-height: 1.25; }
+.d4-stage button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+.d4-ghost { color: var(--accent); font: 600 .75rem/1.4 var(--sans); border: 1px dashed var(--stripe); padding: .2rem .35rem; }
+.d4-viewport { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: radial-gradient(ellipse, var(--surface), transparent 76%); }
+.d4-viewport canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.d4-reset { position: absolute; inset-block-start: .45rem; inset-inline-end: .45rem; }
+.d4-formula { background: var(--surface); border-block: 1px solid var(--rule); padding: .48rem .75rem; height: 2.65rem; }
+.d4-timeline { min-width: 25px; flex: 1; }
+.d4-position { font: .75rem var(--mono); }
+.cb.d4 .d4-beats { flex-wrap: wrap; margin: 0; border-top: 1px solid var(--rule); max-height: min(20dvh, 9rem); overflow: auto; }
+.d4-beats button { overflow-wrap: anywhere; max-width: 100%; }
+
+@media (max-width: 760px) {
+  .cb.d4 { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; }
+  .d4-stage {
+    grid-row: 1;
+    inset-block-start: 0;
+    z-index: 3;
+    min-height: 0;
+    height: auto;
+    grid-template-rows: auto clamp(155px, 25dvh, 240px) auto auto auto;
+  }
+  .d4 [data-d4-reader] { padding: 16px 16px 40px; }
+  .d4 [data-d4-reader] [data-beat] { scroll-margin-block-start: min(58dvh, 430px); }
+  .d4-heading, .d4-transport, .d4-beats { padding: .35rem .5rem; }
+  .d4-heading { block-size: 3.4rem; }
+  .cb.d4 .d4-beats { flex-wrap: nowrap; overflow-x: auto; }
+  .d4-beats button { flex: 0 0 auto; }
+}
+
+@media (max-height: 440px) and (max-width: 760px) {
+  .d4-stage { position: relative; }
+  .d4 [data-d4-reader] [data-beat] { scroll-margin-block-start: 1rem; }
+}

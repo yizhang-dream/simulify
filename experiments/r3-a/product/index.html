@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>维修到了哪一段？ · 作业 10 §10.3</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../kit/progressive-kit.css">
+  <script type="importmap">{"imports":{"three":"../../../kit/vendor/three/three.module.js"}}</script>
+  <script type="module" src="./book.js"></script>
+  <style>
+    #repair-book {
+      --rule: #cfc0ad;
+      --paper: #fcf7ed;
+      --panel: #f2e8da;
+      --surface: #fcf7ee;
+      --ink: #2c211d;
+      --accent: #983f33;
+      --blush: #f2dfd2;
+      grid-template-columns: minmax(0, .91fr) minmax(0, 1.09fr);
+      gap: clamp(1rem, 3vw, 3rem);
+      padding: clamp(1rem, 3vw, 3.35rem);
+    }
+    #repair-book[data-theme="dark"] {
+      --paper: #211c19;
+      --panel: #2c2520;
+      --surface: #362d26;
+      --rule: #635146;
+      --ink: #f8ede0;
+      --accent: #ffab97;
+      --blush: #4d3028;
+    }
+    #repair-book article { max-width: 39rem; padding: 0 clamp(0px, 1vw, 1rem) 2rem; }
+    .book-intro { padding: 1.35rem 0 1.6rem; border-block: 2px solid var(--ink); }
+    .book-intro .chapter { margin: 0; font: 600 .8rem/1.45 var(--mono), var(--sans); letter-spacing: .04em; color: var(--accent); }
+    #repair-book .book-intro h1 { margin: .42em 0 .32em; font-size: clamp(2.3rem, 4.65vw, 4.65rem); line-height: 1.17; letter-spacing: -.055em; }
+    .book-intro .question { margin-block: 0; font-size: 1.08em; line-height: 1.7; }
+    .derivation-step { padding: 1.4rem 0 1.55rem; border-bottom: 1px solid var(--rule); }
+    #repair-book .derivation-step h2 { margin: 0 0 .75rem; font-size: clamp(1.23rem, 2.18vw, 1.75rem); }
+    #repair-book .derivation-step h2 button {
+      display: flex; align-items: baseline; gap: .65rem; text-align: start; padding: .18em .3em; margin-inline-start: -.3em;
+      color: var(--ink); text-decoration: none; border: 0;
+    }
+    #repair-book .derivation-step h2 button[aria-current="step"] { color: var(--accent); background: var(--blush); }
+    .step-number { font: 500 .77rem var(--mono); color: var(--accent); letter-spacing: .05em; }
+    .derivation-step p { margin: .65rem 0; }
+    .derivation-step [data-display] { display: block; scrollbar-width: thin; }
+    .derivation-step [data-display] .katex-display { margin: .55em 0; }
+    .derivation-step .result { padding: .15rem .65rem; background: var(--blush); border-left: 2px solid var(--accent); }
+    .derivation-step table { margin: .9rem 0; }
+    .sweep-control { display: grid; grid-template-columns: 1fr auto; gap: .25rem .8rem; padding: .7rem .85rem; border: 1px solid var(--rule); font: 550 .91rem/1.45 var(--sans); }
+    .sweep-control input { grid-column: 1 / -1; width: 100%; min-height: 26px; margin: 0; }
+    .sweep-control output { font-family: var(--mono), var(--sans); color: var(--accent); }
+    .book-footer { padding-top: 1rem; color: var(--muted); font: .84rem/1.6 var(--sans); }
+    #repair-book .d4-stage { inset-block-start: clamp(1rem, 3vw, 3.35rem); height: calc(100dvh - clamp(2rem, 6vw, 6.7rem)); }
+    #repair-book .d4-heading { block-size: auto; min-height: 3.4rem; padding: .6rem .9rem; }
+    #repair-book .d4-title { max-height: none; }
+    #repair-book .d4-viewport { background: radial-gradient(ellipse at 48% 42%, var(--surface) 4%, var(--panel) 74%); }
+    #repair-book .d4-reset { z-index: 1; font-size: .74rem; }
+    #repair-book .d4-formula { height: auto; min-height: 2.9rem; display: grid; place-items: center; text-align: center; }
+    #repair-book .d4-transport { padding-inline: .8rem; }
+    #repair-book .d4-stage button { border-radius: 3px; }
+    #repair-book .d4-beats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); max-height: none; padding: .55rem .8rem .8rem; }
+    #repair-book .d4-beats button[aria-current="step"] { border-color: var(--accent); font-weight: 650; }
+    @media (max-width: 760px) {
+      #repair-book { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; }
+      #repair-book article { padding: 1.1rem 1rem 2rem; }
+      #repair-book .d4-stage { inset-block-start: 0; height: auto; grid-template-rows: auto clamp(152px, 24dvh, 207px) auto auto auto; }
+      #repair-book .d4-heading { padding: .41rem .65rem; }
+      #repair-book .d4-formula { min-height: 2.45rem; padding: .32rem .5rem; }
+      #repair-book .d4-transport, #repair-book .d4-beats { padding-inline: .55rem; }
+      #repair-book .d4-beats { gap: .2rem; padding-block: .36rem; }
+      #repair-book .d4-beats button { min-height: 31px; padding-block: .19rem; font-size: .79rem; }
+      #repair-book [data-beat] { scroll-margin-block-start: min(57dvh, 470px); }
+      .book-intro { padding: 1rem 0 1.2rem; }
+      .book-intro .question { font-size: 1em; }
+    }
+    @media (max-width: 760px) and (max-height: 510px) {
+      #repair-book .d4-stage { position: relative; }
+      #repair-book [data-beat] { scroll-margin-block-start: 1rem; }
+    }
+  </style>
+</head>
+<body>
+  <main id="repair-book">
+    <article data-d4-reader>
+      <header class="book-intro">
+        <p class="chapter">作业 10 · §10.3 / Erlang</p>
+        <h1>维修到了哪一段？</h1>
+        <p class="question">一次维修要依次完成三个阶段。各阶段用时相互独立，均服从均值为 10 分钟的指数分布。已知维修在 20 分钟后仍未结束，求它还需要超过 20 分钟的概率。</p>
+      </header>
+
+      <section class="derivation-step" aria-labelledby="series-heading">
+        <h2 id="series-heading"><button data-beat="step-series" type="button"><span class="step-number">01</span>串联起来的三个阶段</button></h2>
+        <p>记三个阶段的用时为 <span data-tex="X_1,X_2,X_3"></span>。第一段结束后才开始第二段，第二段结束后才开始第三段。因此第三次阶段完成的时刻就是维修结束时刻。</p>
+        <span data-display data-tex="S=X_1+X_2+X_3"></span>
+        <p>舞台上的三个站台对应三个阶段。播放时，工件按维修顺序经过它们。</p>
+      </section>
+
+      <section class="derivation-step" aria-labelledby="single-heading">
+        <h2 id="single-heading"><button data-beat="step-single-exp" type="button"><span class="step-number">02</span>一个阶段多久还没结束</button></h2>
+        <p>指数分布的均值是速率的倒数，故 <span data-tex="\lambda=1/10"></span>（每分钟）。单段用时的密度为 <span data-tex="f_{X_i}(x)=\lambda e^{-\lambda x}"></span>，其中 <span data-tex="x\ge0"></span>。</p>
+        <span data-display data-tex="\begin{aligned}P(X_i>t)&=\int_t^\infty \lambda e^{-\lambda x}\,\mathrm dx\\ &=e^{-t/10},\qquad t\ge0.\end{aligned}"></span>
+        <p>沿时间方向，实体带逐渐变矮。各处高度给出一个阶段到该时刻仍未结束的概率。</p>
+      </section>
+
+      <section class="derivation-step" aria-labelledby="bridge-heading">
+        <h2 id="bridge-heading"><button data-beat="step-poisson-bridge" type="button"><span class="step-number">03</span>把完工时刻换成完成次数</button></h2>
+        <p>将独立同分布的指数间隔延续下去，得到速率为 <span data-tex="\lambda=1/10"></span> 的泊松过程。前三个到达间隔仍是 <span data-tex="X_1,X_2,X_3"></span>，所以维修完工恰好对应第三次到达。记截至 <span data-tex="t"></span> 的过程计数为 <span data-tex="N(t)"></span>，则 <span data-tex="N(t)\sim\operatorname{Poisson}(t/10)"></span>。</p>
+        <span data-display data-tex="\{S>t\}=\{N(t)\le2\}"></span>
+        <p>到 <span data-tex="t"></span> 还没发生第三次到达，等价于只完成了 0、1 或 2 段。三个计数块分别表示这三个互斥事件。</p>
+      </section>
+
+      <section class="derivation-step" aria-labelledby="sum-heading">
+        <h2 id="sum-heading"><button data-beat="step-erlang-sum" type="button"><span class="step-number">04</span>叠加三种未完工的概率</button></h2>
+        <p>令 <span data-tex="u=\lambda t=t/10"></span>。将三种互斥计数的质量相加，得到完整的 Erlang 生存函数。</p>
+        <span data-display data-tex="\begin{aligned}\bar F_S(t)&=\sum_{k=0}^2 P(N(t)=k)\\ &=e^{-u}\left(1+u+\frac{u^2}{2}\right)\\ &=e^{-t/10}\left(1+\frac{t}{10}+\frac{t^2}{200}\right).\end{aligned}"></span>
+        <p>图中三层从下至上是 <span data-tex="k=0,1,2"></span>。同一时刻的总高度就是三项之和。</p>
+        <p><strong>用分部积分核对。</strong> 独立指数密度的前两项卷积为 <span data-tex="\lambda^2s e^{-\lambda s}"></span>。再与第三项卷积，得到</p>
+        <span data-display data-tex="\begin{aligned} f_S(s)&=\lambda^3e^{-\lambda s}\int_0^s x\,\mathrm dx\\&=\frac{\lambda^3s^2}{2}e^{-\lambda s},\qquad s\ge0.\end{aligned}"></span>
+        <p>在尾积分代入 <span data-tex="v=\lambda s"></span>，两次分部积分依次把 <span data-tex="v^2"></span> 降为 <span data-tex="v"></span> 和常数。</p>
+        <span data-display data-tex="\begin{aligned}\int_u^\infty\frac{v^2}2 e^{-v}\,\mathrm dv&=\frac{u^2}2e^{-u}+\int_u^\infty ve^{-v}\,\mathrm dv\\&=e^{-u}\left(\frac{u^2}2+u+1\right).\end{aligned}"></span>
+      </section>
+
+      <section class="derivation-step" aria-labelledby="t20-heading">
+        <h2 id="t20-heading"><button data-beat="step-t20-denom" type="button"><span class="step-number">05</span>20 分钟切片给出条件分母</button></h2>
+        <p>“20 分钟后还没修完”是已知事件 <span data-tex="S>20"></span>。此时泊松均值为 <span data-tex="20/10=2"></span>，切片的三层厚度依次对应 <span data-tex="e^{-2}(1,2,2)"></span>。</p>
+        <span data-display data-tex="P(S>20)=e^{-2}(1+2+2)=5e^{-2}\approx0.6767"></span>
+      </section>
+
+      <section class="derivation-step" aria-labelledby="posterior-heading">
+        <h2 id="posterior-heading"><button data-beat="step-posterior" type="button"><span class="step-number">06</span>取出三层，再归一化</button></h2>
+        <p>已知 <span data-tex="N(20)\le2"></span> 后，三层的原始质量都要除以切片的总质量。分子、分母共有的 <span data-tex="e^{-2}"></span> 抵消，保留相对厚度。</p>
+        <span data-display data-tex="\frac{e^{-2}(1,2,2)}{5e^{-2}}=\left(\frac15,\frac25,\frac25\right)"></span>
+        <table aria-label="20 分钟时的条件阶段权重">
+          <thead><tr><th scope="col">已完成</th><th scope="col">尚需完成</th><th scope="col">条件权重</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">0 段</th><td>3 段</td><td>20%</td></tr>
+            <tr><th scope="row">1 段</th><td>2 段</td><td>40%</td></tr>
+            <tr><th scope="row">2 段</th><td>1 段</td><td>40%</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="derivation-step" aria-labelledby="t40-heading">
+        <h2 id="t40-heading"><button data-beat="step-t40-num" type="button"><span class="step-number">07</span>40 分钟切片给出分子</button></h2>
+        <p>从第 20 分钟起还需要超过 20 分钟，即 <span data-tex="S>40"></span>。在第 40 分钟仍未完工的样本必然也在第 20 分钟未完工，因此 <span data-tex="\{S>40\}\subset\{S>20\}"></span>，两事件的交集就是较小的那个事件。</p>
+        <span data-display data-tex="P(S>40)=e^{-4}(1+4+8)=13e^{-4}\approx0.2381"></span>
+        <span class="result" data-display data-tex="\begin{aligned}P(S>40\mid S>20)&=\frac{P(S>40)}{P(S>20)}\\ &=\frac{13e^{-4}}{5e^{-2}}=\frac{13}5e^{-2}\approx0.3519.\end{aligned}"></span>
+      </section>
+
+      <section class="derivation-step" aria-labelledby="check-heading">
+        <h2 id="check-heading"><button data-beat="step-cross-check" type="button"><span class="step-number">08</span>从当前阶段向前推，复核答案</button></h2>
+        <p>给定第 20 分钟正在某一阶段，也给定当前段已经做了多久。指数分布的无记忆性使该段剩余用时仍服从 <span data-tex="\mathrm{Exp}(1/10)"></span>。这一结论与已过时长无关。后续尚未开始的阶段独立于已观测维修历史，仍各用一个独立指数等待。</p>
+        <p>因此剩 3、2、1 段时，再等 20 分钟仍未完工的条件概率分别是 <span data-tex="5e^{-2},3e^{-2},e^{-2}"></span>，对应泊松计数上限 2、1、0。把这三个概率乘上第 6 步的权重。</p>
+        <span data-display data-tex="\begin{aligned}&\frac15(5e^{-2})+\frac25(3e^{-2})+\frac25(e^{-2})\\ &\qquad=\frac{13}5e^{-2}\approx0.3519.\end{aligned}"></span>
+        <p>右边的单阶段实体给出已知只剩一段时的 <span data-tex="e^{-2}\approx0.1353"></span>。它也就是混合模型中最后一支在乘以权重之前的生存量。</p>
+      </section>
+
+      <section class="derivation-step" aria-labelledby="sweep-heading">
+        <h2 id="sweep-heading"><button data-beat="step-param-sweep" type="button"><span class="step-number">09</span>改动追加等待，观察余时分布</button></h2>
+        <p>继续以 <span data-tex="S>20"></span> 为条件。令 <span data-tex="\Delta s\ge0"></span> 为追加等待的分钟数，<span data-tex="u=\Delta s/10"></span>。三个阶段权重固定，各分支的生存量随等待时间变化。</p>
+        <span data-display data-tex="\begin{aligned}P(S>20+\Delta s\mid S>20)&=e^{-u}\biggl[\frac15\left(1+u+\frac{u^2}{2}\right)\\ &\quad+\frac25(1+u)+\frac25\biggr]\\ &=e^{-u}\left(1+\frac35u+\frac1{10}u^2\right).\end{aligned}"></span>
+        <div class="sweep-control">
+          <label for="extra">追加等待 <span data-tex="\Delta s"></span></label>
+          <output for="extra" data-param-output="extra">20 分钟</output>
+          <input id="extra" data-param="extra" type="range" min="0" max="45" step="1" value="20">
+        </div>
+        <p>拖到 <span data-tex="\Delta s=0"></span> 时，条件事件本身保证维修尚未结束，故概率为 1。拖回 20 分钟时，公式回到题目的 0.3519。</p>
+      </section>
+
+      <footer class="book-footer">Assignment 10 · §10.3</footer>
+    </article>
+  </main>
+</body>
+</html>

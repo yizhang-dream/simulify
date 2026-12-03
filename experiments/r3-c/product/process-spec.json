@@ -1,0 +1,17 @@
+{
+  "steps": [
+    { "id": "series", "beat": "series", "t": 0.76, "assumes": ["given"], "introduces": ["X_i", "lambda"], "derives": "T", "newlyAddedActors": ["chain"], "activeActors": ["chain"] },
+    { "id": "exponential", "beat": "exponential", "t": 0.72, "assumes": ["X_i", "lambda"], "introduces": ["x"], "derives": "single-tail", "newlyAddedActors": ["singleClock"], "activeActors": ["singleClock"] },
+    { "id": "count", "beat": "count", "t": 0.8, "assumes": ["T", "single-tail", "lambda"], "introduces": ["N(t)"], "derives": "count-bridge", "newlyAddedActors": ["eventRail"], "activeActors": ["chain", "eventRail"] },
+    { "id": "erlang", "beat": "erlang", "t": 0.8, "assumes": ["count-bridge", "x"], "introduces": ["erlang-density"], "derives": "S(t)", "newlyAddedActors": ["tailCurve"], "activeActors": ["tailCurve"] },
+    { "id": "denominator", "beat": "denominator", "t": 0.8, "assumes": ["S(t)", "x"], "introduces": ["t=20"], "derives": "S(20)", "newlyAddedActors": ["weightBars"], "activeActors": ["weightBars"] },
+    { "id": "posterior", "beat": "posterior", "t": 0.82, "assumes": ["S(20)", "count-bridge", "t=20"], "introduces": ["J"], "derives": "posterior-weights", "newlyAddedActors": ["posteriorFrame"], "activeActors": ["weightBars", "posteriorFrame"] },
+    { "id": "numerator", "beat": "numerator", "t": 0.85, "assumes": ["S(t)", "S(20)", "t=20"], "introduces": ["t=40", "nested-events"], "derives": "S(40)", "newlyAddedActors": ["nestedWindows"], "activeActors": ["nestedWindows"] },
+    { "id": "mixture", "beat": "mixture", "t": 0.86, "assumes": ["posterior-weights", "single-tail", "S(20)", "S(40)", "J"], "introduces": ["residual-tails"], "derives": "conditional-tail-at-20", "newlyAddedActors": ["mixtureBars"], "activeActors": ["mixtureBars"] },
+    { "id": "sweep", "beat": "sweep", "t": 0.8, "assumes": ["conditional-tail-at-20", "S(t)", "S(20)", "t=20"], "introduces": ["delta-s"], "derives": "conditional-tail", "newlyAddedActors": ["sweepCursor"], "activeActors": ["tailCurve", "sweepCursor"] }
+  ],
+  "motionTest": { "step": "sweep", "actor": "sweepCursor", "field": "pos.0", "from": 0, "to": 0.8, "minDelta": 0.5 },
+  "parameterTests": [
+    { "control": "#delta", "step": "sweep", "target": 40, "metric": "conditionalTail", "expected": 0.0915781944436709, "tolerance": 0.000001 }
+  ]
+}

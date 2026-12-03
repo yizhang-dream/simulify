@@ -1,0 +1,241 @@
+{
+  "topology": "multi-mechanism",
+  "title": "Assignment 10 路 Storyboard-first causal contract",
+  "probe": "window.__dimensifyProbe",
+  "mechanisms": [
+    {
+      "id": "parallel-lifetimes",
+      "section": "[data-section=parallel-lifetimes]",
+      "controlSelector": "button[data-mechanism=parallel-lifetimes]",
+      "timeRange": [
+        0,
+        8
+      ],
+      "actors": [
+        "component-a",
+        "component-b",
+        "min-gate",
+        "condition-plane",
+        "surviving-curve",
+        "tail-slice"
+      ],
+      "phases": [
+        {
+          "id": "cause",
+          "cause": "two independent component lifetimes are instantiated",
+          "intermediate_action": "the race has not crossed the condition plane",
+          "observable_outcome": "both sample lifetimes advance on separate tracks",
+          "t": 0.12,
+          "label": "寿命赛跑"
+        },
+        {
+          "id": "action",
+          "cause": "the earlier failure candidate becomes visible",
+          "intermediate_action": "the earlier example lifetime fixes the minimum; the cutting plane reaches the observed age",
+          "observable_outcome": "the condition plane and surviving curve separate",
+          "t": 0.5,
+          "label": "截取存活尾部"
+        },
+        {
+          "id": "outcome",
+          "cause": "conditioning removes the first 20h",
+          "intermediate_action": "the residual lifetime is replayed from t=0 Ghost",
+          "observable_outcome": "the tail slice reaches 35h with the renormalized probability",
+          "t": 1.0,
+          "label": "剩余寿命"
+        }
+      ],
+      "invariants": [
+        {
+          "type": "actor-motion",
+          "actor": "component-a",
+          "fields": [
+            "scale"
+          ],
+          "between": [
+            "cause",
+            "action"
+          ],
+          "minDelta": 2
+        },
+        {
+          "type": "actor-motion",
+          "actor": "component-b",
+          "fields": [
+            "scale"
+          ],
+          "between": [
+            "cause",
+            "action"
+          ],
+          "minDelta": 3
+        },
+        {
+          "type": "number",
+          "path": "actors.min-gate.value",
+          "phase": "action",
+          "expected": 32,
+          "tolerance": 0.0001
+        },
+        {
+          "type": "number",
+          "path": "actors.condition-plane.value",
+          "phase": "action",
+          "expected": 20,
+          "tolerance": 0.0001
+        },
+        {
+          "type": "number",
+          "path": "actors.surviving-curve.value",
+          "phase": "action",
+          "expected": 0.4345982085070782,
+          "tolerance": 0.0001
+        },
+        {
+          "type": "number",
+          "path": "actors.surviving-curve.value",
+          "phase": "outcome",
+          "expected": 1,
+          "tolerance": 0.0001
+        },
+        {
+          "type": "number",
+          "path": "actors.tail-slice.value",
+          "phase": "outcome",
+          "expected": 15,
+          "tolerance": 0.0001
+        },
+        {
+          "type": "number",
+          "path": "metrics.conditionalSurvival",
+          "phase": "outcome",
+          "expected": 0.5353,
+          "tolerance": 0.0001
+        }
+      ],
+      "parameterTests": [
+        {
+          "control": "input[data-param=tailHours]",
+          "targetValue": 45,
+          "expectedMetric": "conditionalSurvival",
+          "expected": 0.3528660814588489,
+          "tolerance": 0.0001,
+          "minChange": 0.03,
+          "animated": true,
+          "intermediate": {
+            "path": "actors.tail-slice.pos.0",
+            "minFraction": 0.01,
+            "maxFraction": 0.99
+          }
+        }
+      ]
+    },
+    {
+      "id": "erlang-pipeline",
+      "section": "[data-section=erlang-pipeline]",
+      "controlSelector": "button[data-mechanism=erlang-pipeline]",
+      "timeRange": [
+        0,
+        8
+      ],
+      "actors": [
+        "stage-1",
+        "stage-2",
+        "stage-3",
+        "continuing-slice",
+        "naive-ghost"
+      ],
+      "phases": [
+        {
+          "id": "cause",
+          "cause": "three sequential Erlang stages are laid out",
+          "intermediate_action": "the first stage begins the waiting-time flow",
+          "observable_outcome": "all three stages are visible as separate bodies",
+          "t": 0.12,
+          "label": "依次展开"
+        },
+        {
+          "id": "action",
+          "cause": "20min conditioning cuts through the pipeline",
+          "intermediate_action": "posterior mass splits 20% / 40% / 40%",
+          "observable_outcome": "the second and third stages rotate into the conditioned view",
+          "t": 0.5,
+          "label": "条件阶段权重"
+        },
+        {
+          "id": "outcome",
+          "cause": "the remaining 20min is continued",
+          "intermediate_action": "the continuing slice advances against a naive exponential Ghost",
+          "observable_outcome": "the exact conditional tail reaches 0.3519",
+          "t": 1.0,
+          "label": "继续等待"
+        }
+      ],
+      "invariants": [
+        {
+          "type": "number",
+          "path": "actors.stage-1.value",
+          "phase": "action",
+          "expected": 0.2,
+          "tolerance": 0.0001
+        },
+        {
+          "type": "number",
+          "path": "actors.stage-2.value",
+          "phase": "action",
+          "expected": 0.4,
+          "tolerance": 0.0001
+        },
+        {
+          "type": "number",
+          "path": "actors.stage-3.value",
+          "phase": "action",
+          "expected": 0.4,
+          "tolerance": 0.0001
+        },
+        {
+          "type": "number",
+          "path": "metrics.conditionalSurvival",
+          "phase": "outcome",
+          "expected": 0.3519,
+          "tolerance": 0.0001
+        },
+        {
+          "type": "number",
+          "path": "actors.naive-ghost.value",
+          "phase": "outcome",
+          "expected": 0.1353,
+          "tolerance": 0.0001
+        },
+        {
+          "type": "actor-motion",
+          "actor": "continuing-slice",
+          "fields": [
+            "pos"
+          ],
+          "between": [
+            "action",
+            "outcome"
+          ],
+          "minDelta": 1
+        }
+      ],
+      "parameterTests": [
+        {
+          "control": "input[data-param=continueMinutes]",
+          "targetValue": 50,
+          "expectedMetric": "conditionalSurvival",
+          "expected": 0.18421215296109658,
+          "tolerance": 0.0001,
+          "minChange": 0.03,
+          "animated": true,
+          "intermediate": {
+            "path": "actors.continuing-slice.pos.0",
+            "minFraction": 0.01,
+            "maxFraction": 0.99
+          }
+        }
+      ]
+    }
+  ]
+}
