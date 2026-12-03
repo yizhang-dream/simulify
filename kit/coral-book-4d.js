@@ -5,6 +5,10 @@ const clamp = THREE.MathUtils.clamp;
 const mix = THREE.MathUtils.lerp;
 export const ease = x => x * x * (3 - 2 * x);
 export const ramp = (x, a, b) => ease(clamp((x - a) / (b - a), 0, 1));
+export const invEase = y => {
+  const c = clamp(y, 0, 1);
+  return 0.5 - Math.sin(Math.asin(1 - 2 * c) / 3);
+};
 const ink = '#1C1B19', coral = '#E05A47', paper = '#FAF6EE';
 export const CORAL_PALETTE = Object.freeze({
   ink, coral, paper, hazardCap: '#693D36', hazardSide: '#5A3530', puckCap: '#ED836E',
@@ -58,7 +62,13 @@ export function createTextPlate(text, options = {}) {
     new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
   mesh.rotation.x = -Math.PI / 2;
   mesh.renderOrder = 5;
-  mesh.userData.theme = dark => mesh.material.color.set(dark ? darkColor : color);
+  let lastDark = null;
+  mesh.userData.theme = dark => {
+    const d = Boolean(dark);
+    if (d === lastDark) return;
+    lastDark = d;
+    mesh.material.color.set(d ? darkColor : color);
+  };
   mesh.userData.theme(false);
   mesh.onBeforeRender = (_, scene) => mesh.userData.theme(Boolean(scene.userData.dark));
   return mesh;
@@ -70,6 +80,7 @@ export function createCoralStage(host, options = {}) {
     offset: offsetArr = [6.6, 7.8, 10.4], gridSize = 13.5, gridDivisions = 20,
     gridY = -.445, ariaLabel = '立体交互舞台，可拖动旋转或使用视角按钮',
     onOrbitStart = null,
+    onNeedFrame = null,
   } = options;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setClearColor(0, 0);
@@ -77,7 +88,19 @@ export function createCoralStage(host, options = {}) {
   canvas.setAttribute('aria-label', ariaLabel);
   host.prepend(canvas);
   const notes = [];
+  const noteCache = [];
   const picks = new Set();
+  const wakeListeners = new Set();
+  if (onNeedFrame) wakeListeners.add(onNeedFrame);
+  function notifyWake() {
+    for (const fn of wakeListeners) fn();
+  }
+  function onNeedFrameSubscribe(fn) {
+    if (typeof fn !== 'function') return () => {};
+    wakeListeners.add(fn);
+    return () => wakeListeners.delete(fn);
+  }
+  const stageAbort = new AbortController();
   const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-5, 5, 5, -5, .05, 100);
   const home = vec(...homeArr), homeOffset = vec(...offsetArr);
   camera.position.copy(home).add(homeOffset);
@@ -85,9 +108,11 @@ export function createCoralStage(host, options = {}) {
   orbit.target.copy(home); orbit.enableDamping = true; orbit.enablePan = false;
   orbit.minZoom = .62; orbit.maxZoom = 2.8; orbit.maxPolarAngle = Math.PI / 2;
   orbit.update();
-  let moved = true, cameraMove = null;
-  orbit.addEventListener('change', () => { moved = true; });
-  orbit.addEventListener('start', () => { cameraMove = null; onOrbitStart?.(); });
+  let moved = true, cameraMove = null, orbiting = false;
+  orbit.addEventListener('change', () => { moved = true; notifyWake(); });
+  orbit.addEventListener('start', () => { cameraMove = null; orbiting = true; onOrbitStart?.(); notifyWake(); });
+  orbit.addEventListener('end', () => { orbiting = false; notifyWake(); });
+  canvas.addEventListener('wheel', () => notifyWake(), { passive: true, signal: stageAbort.signal });
   const dpr = { value: 1 };
   const edgeCache = new WeakMap();
   const materials = new Set();
@@ -143,6 +168,7 @@ export function createCoralStage(host, options = {}) {
     orbit.update();
     orbit.enableDamping = prevDamping;
     moved = true;
+    notifyWake();
   }
   function getCamera() {
     const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(orbit.target));
@@ -161,15 +187,19 @@ export function createCoralStage(host, options = {}) {
     orbit.update();
     orbit.enableDamping = damping;
     camera.position.copy(pose);
-    const current = sphere.setFromVector3(camera.position.clone().sub(home)).clone();
+    const fromTarget = orbit.target.clone();
+    const current = sphere.setFromVector3(camera.position.clone().sub(fromTarget)).clone();
     const dest = new THREE.Spherical().setFromVector3(homeOffset);
     if (name === '正视') { dest.phi = Math.PI / 2; dest.theta = 0; }
     if (name === '俯视') { dest.phi = .005; dest.theta = 0; }
     const delta = dest.theta - current.theta;
     cameraMove = {
-      start: performance.now(), current, phi: dest.phi,
-      theta: Math.atan2(Math.sin(delta), Math.cos(delta)), zoom: camera.zoom, reset: name === '复位',
+      start: performance.now(), current, fromTarget, toTarget: home.clone(),
+      radius: name === '复位' ? dest.radius : current.radius,
+      phi: dest.phi, theta: Math.atan2(Math.sin(delta), Math.cos(delta)),
+      zoom: camera.zoom, reset: name === '复位',
     };
+    notifyWake();
   }
   function resize() {
     const w = host.clientWidth, h = host.clientHeight;
@@ -178,26 +208,31 @@ export function createCoralStage(host, options = {}) {
     camera.top = span / 2; camera.bottom = -span / 2;
     camera.right = span * aspect / 2; camera.left = -camera.right; camera.updateProjectionMatrix();
     dpr.value = Math.min(devicePixelRatio, 2); renderer.setPixelRatio(dpr.value);
-    renderer.setSize(w, h, false); moved = true;
+    renderer.setSize(w, h, false);
+    for (const c of noteCache) c.w = 0;
+    moved = true;
+    notifyWake();
   }
   const observer = new ResizeObserver(resize); observer.observe(host); resize();
 
   function stepCamera(now) {
     if (cameraMove) {
       const m = cameraMove, u = clamp((now - m.start) / 450, 0, 1), f = ease(u);
-      sphere.set(m.current.radius, mix(m.current.phi, m.phi, f), m.current.theta + f * m.theta);
-      camera.position.setFromSpherical(sphere).add(home);
+      orbit.target.lerpVectors(m.fromTarget, m.toTarget, f);
+      sphere.set(mix(m.current.radius, m.radius, f), mix(m.current.phi, m.phi, f), m.current.theta + f * m.theta);
+      camera.position.setFromSpherical(sphere).add(orbit.target);
       if (m.reset) { camera.zoom = mix(m.zoom, 1, f); camera.updateProjectionMatrix(); }
       if (u === 1) cameraMove = null;
       moved = true;
     }
-    orbit.update();
-    const shouldDraw = moved;
+    const orbitMoved = orbit.update();
+    const shouldDraw = moved || orbitMoved;
     moved = false;
     return shouldDraw;
   }
   function projectNotes(items) {
     const w = host.clientWidth, h = host.clientHeight, occupied = [];
+    if (!w || !h) return;
     let count = 0;
     for (const { pos, text, alpha = 1 } of items) {
       if (!pos || !text || alpha <= .001) continue;
@@ -205,29 +240,49 @@ export function createCoralStage(host, options = {}) {
       anchor.project(camera);
       if (Math.abs(anchor.z) > 1) continue;
       let note = notes[count];
+      let cache = noteCache[count];
       if (!note) {
         note = document.createElement('span');
         note.className = 'cb-note';
         host.append(note);
         notes.push(note);
+        cache = { text: '', w: 0, h: 0, left: '', top: '', opacity: '' };
+        noteCache.push(cache);
       }
       count++;
-      note.textContent = text;
-      const width = note.offsetWidth, height = note.offsetHeight;
-      const x = clamp((anchor.x + 1) * w / 2, width / 2 + 5, w - width / 2 - 5);
+      if (cache.text !== text || !cache.w) {
+        if (cache.text !== text) {
+          note.textContent = text;
+          cache.text = text;
+        }
+        cache.w = note.offsetWidth;
+        cache.h = note.offsetHeight;
+      }
+      const width = cache.w, height = cache.h;
+      const x = width >= w - 10 ? w / 2 : clamp((anchor.x + 1) * w / 2, width / 2 + 5, w - width / 2 - 5);
       const y = clamp((1 - anchor.y) * h / 2, height + 5, h - 6);
       const nearby = occupied.filter(b => Math.abs(x - b.x) < (width + b.width) / 2 + 4);
       const candidates = [y, ...nearby.flatMap(b => [b.top - 6, b.bottom + height + 6])];
       const bottom = candidates.filter(v => v >= height + 5 && v <= h - 6 &&
         nearby.every(b => v <= b.top - 6 || v - height >= b.bottom + 6))
         .sort((a, b) => Math.abs(a - y) - Math.abs(b - y))[0];
-      note.style.opacity = String(bottom === undefined ? 0 : alpha);
+      const nextOpacity = String(bottom === undefined ? 0 : alpha);
+      if (cache.opacity !== nextOpacity) {
+        note.style.opacity = nextOpacity;
+        cache.opacity = nextOpacity;
+      }
       if (bottom === undefined) continue;
-      note.style.left = x + 'px';
-      note.style.top = bottom + 'px';
+      const nextLeft = x + 'px', nextTop = bottom + 'px';
+      if (cache.left !== nextLeft) { note.style.left = nextLeft; cache.left = nextLeft; }
+      if (cache.top !== nextTop) { note.style.top = nextTop; cache.top = nextTop; }
       occupied.push({ x, width, top: bottom - height, bottom });
     }
-    for (const note of notes.slice(count)) note.style.opacity = '0';
+    for (let i = count; i < notes.length; i++) {
+      if (noteCache[i].opacity !== '0') {
+        notes[i].style.opacity = '0';
+        noteCache[i].opacity = '0';
+      }
+    }
   }
   function projectNote(pos, text, alpha) { projectNotes([{ pos, text, alpha }]); }
   function material(opts) {
@@ -236,17 +291,20 @@ export function createCoralStage(host, options = {}) {
     mat.userData.theme(Boolean(scene.userData.dark));
     return mat;
   }
-  function arc(curve, { parent = scene, segments = 80, radius = .035, color = coral } = {}) {
+  function arc(curve, { parent = scene, segments = 80, radialSegments = 8, radius = .035, color = coral } = {}) {
     const paint = new THREE.MeshBasicMaterial({ color, transparent: true });
     paint.userData.theme = dark => paint.color.set(dark && color === coral ? paperDark.hatch : color);
     materials.add(paint);
     paint.userData.theme(Boolean(scene.userData.dark));
-    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, segments, radius, 8, false), paint);
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, segments, radius, radialSegments, false), paint);
     const tip = new THREE.Mesh(new THREE.ConeGeometry(radius * 2.4, radius * 6.5, 9), paint);
     parent.add(tube, tip);
     const axis = vec(0, 1, 0);
     const positions = tube.geometry.attributes.position;
     const original = positions.array.slice();
+    const curveLength = Math.max(1e-6, curve.getLength());
+    const ringVerts = radialSegments + 1;
+    const segIndices = radialSegments * 6;
     let prevStart = 0, prevEnd = 0;
     function update(progress, opacity = 1, startLift = 0, endLift = 0) {
       const u = clamp(progress, 0, 1);
@@ -254,20 +312,19 @@ export function createCoralStage(host, options = {}) {
       paint.opacity = opacity;
       if (!tube.visible) return;
       if (startLift !== prevStart || endLift !== prevEnd) {
-        // TubeGeometry samples nine vertices per ring at equal arc lengths.
         for (let i = 0; i < positions.count; i++) {
-          const lift = mix(startLift, endLift, Math.floor(i / 9) / segments);
+          const lift = mix(startLift, endLift, Math.floor(i / ringVerts) / segments);
           positions.setY(i, original[i * 3 + 1] + lift);
         }
         positions.needsUpdate = true;
         tube.geometry.computeBoundingSphere();
         prevStart = startLift; prevEnd = endLift;
       }
-      tube.geometry.setDrawRange(0, Math.floor(segments * u) * 48);
+      tube.geometry.setDrawRange(0, Math.floor(segments * u) * segIndices);
       curve.getPointAt(u, tip.position);
       tip.position.y += mix(startLift, endLift, u);
       const tangent = curve.getTangentAt(u);
-      tangent.y += (endLift - startLift) / curve.getLength();
+      tangent.y += (endLift - startLift) / curveLength;
       tip.quaternion.setFromUnitVectors(axis, tangent.normalize());
     }
     update(0);
@@ -306,6 +363,7 @@ export function createCoralStage(host, options = {}) {
     let hovered = null, dragged = false;
     function hit(e) {
       const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
       point.set(2 * (e.clientX - rect.left) / rect.width - 1, 1 - 2 * (e.clientY - rect.top) / rect.height);
       scene.updateMatrixWorld();
       ray.setFromCamera(point, camera);
@@ -315,7 +373,11 @@ export function createCoralStage(host, options = {}) {
       })?.object ?? null;
     }
     function hover(obj) {
-      if (obj !== hovered) { hovered = obj; onHover?.(obj); }
+      if (obj !== hovered) {
+        hovered = obj;
+        canvas.style.cursor = obj ? 'pointer' : '';
+        onHover?.(obj);
+      }
     }
     function listen(type, fn) { canvas.addEventListener(type, fn, { signal: controller.signal }); }
     listen('pointerdown', e => {
@@ -337,7 +399,7 @@ export function createCoralStage(host, options = {}) {
     });
     listen('pointercancel', e => { down.delete(e.pointerId); hover(null); });
     listen('pointerleave', () => hover(null));
-    return () => { controller.abort(); picks.delete(controller); };
+    return () => { controller.abort(); picks.delete(controller); canvas.style.cursor = ''; };
   }
   function render() { renderer.render(scene, camera); }
   function theme(dark) {
@@ -349,9 +411,10 @@ export function createCoralStage(host, options = {}) {
     for (const mat of materials) mat.userData.theme(dark);
     scene.traverse(obj => obj.userData.theme?.(dark));
     moved = true;
+    notifyWake();
   }
   function dispose() {
-    observer.disconnect(); orbit.dispose();
+    stageAbort.abort(); observer.disconnect(); orbit.dispose(); wakeListeners.clear();
     const assets = new Set([...materials, line, ghostFill, ghostEdge, shadowMap, shadowGeo]);
     scene.traverse(o => {
       if (o.geometry) assets.add(o.geometry);
@@ -368,8 +431,10 @@ export function createCoralStage(host, options = {}) {
     scene, camera, renderer, canvas, orbit, dpr, line, ghostFill, ghostEdge, grid,
     material, arc, carrier, bar, pick, projectNotes,
     solid, dropShadow, view, setCamera, getCamera, stepCamera, projectNote, render, theme, dispose,
+    onNeedFrame: onNeedFrameSubscribe,
     get cameraMoving() { return cameraMove !== null; },
-    markDirty() { moved = true; },
+    get active() { return cameraMove !== null || orbiting || moved; },
+    markDirty() { moved = true; notifyWake(); },
   };
 }
 
@@ -482,6 +547,8 @@ export function createCoralBoard(host, states, actions, { onHoverState, onSelect
   function route(edge) {
     if (routes.has(edge.key)) return routes.get(edge.key);
     const curve = pathFor(edge, states, actions);
+    const lengths = curve.getLengths();
+    const totalLength = Math.max(1e-6, curve.getLength());
     const arc = stage.arc(curve);
     const carrier = stage.carrier(cylinder, { paint: fill });
     const frame = new THREE.LineSegments(platform.children[0].geometry, new THREE.LineBasicMaterial({
@@ -492,12 +559,13 @@ export function createCoralBoard(host, states, actions, { onHoverState, onSelect
     frame.position.set(s.x + dx * 1.04, .77, s.z + dz * 1.04);
     frame.scale.set(dx ? .055 : 1.26, 1, dz ? .055 : 1.26);
     scene.add(frame);
-    const item = { curve, arc, carrier, frame };
+    const item = { curve, lengths, totalLength, arc, carrier, frame };
     routes.set(edge.key, item); return item;
   }
   const position = vec(0,0,0);
   function draw(data, now, changed) {
-    if (!stage.stepCamera(now) && !changed) return;
+    const camMoved = stage.stepCamera(now);
+    if (!camMoved && !changed) return false;
     tiles.forEach(({ group, tile, bar, label, ring, markers }, i) => {
       const v = data.tiles[i], h = .46 + 1.15 * v.lift, top = h - .16;
       group.position.y = v.dip;
@@ -516,7 +584,7 @@ export function createCoralBoard(host, states, actions, { onHoverState, onSelect
       if (!live.has(key)) for (const mesh of [r.arc.tube, r.arc.tip, r.carrier.mesh, r.carrier.shadow, r.frame]) mesh.visible = false;
     }
     for (const e of data.routes) {
-      const { curve, arc, carrier, frame } = route(e);
+      const { curve, lengths, totalLength, arc, carrier, frame } = route(e);
       const source = data.tiles[e.from], destination = data.tiles[e.to];
       const floorLift = tile => 1.15 * tile.lift + tile.dip;
       const sourceLift = floorLift(source) + 1.72 * source.mass;
@@ -524,8 +592,8 @@ export function createCoralBoard(host, states, actions, { onHoverState, onSelect
       arc.update(e.draw, e.opacity, sourceLift, destLift);
       curve.getPoint(e.flight, position);
       // Preserve the shared time parameter of the wind branch at launch.
-      const lengths = curve.getLengths(), j = e.flight * (lengths.length - 1);
-      const distance = mix(lengths[Math.floor(j)], lengths[Math.ceil(j)], j % 1) / curve.getLength();
+      const j = e.flight * (lengths.length - 1);
+      const distance = mix(lengths[Math.floor(j)], lengths[Math.ceil(j)], j % 1) / totalLength;
       const size = Math.cbrt(Math.max(0, e.load));
       position.y += mix(sourceLift, destLift, distance) + .245 * size;
       carrier.update(position, size, .30 + mix(floorLift(source), floorLift(destination), distance));
@@ -543,10 +611,12 @@ export function createCoralBoard(host, states, actions, { onHoverState, onSelect
     notes.push({ pos: [tile.x+.12, .88 + 1.72*data.tiles[data.end].mass + 1.15*data.tiles[data.end].lift, tile.z-.26],
       text: data.note, alpha: data.noteAlpha });
     stage.projectNotes(notes);
+    return true;
   }
   return {
     draw, view: stage.view, setCamera: stage.setCamera, getCamera: stage.getCamera, stage,
     get cameraMoving() { return stage.cameraMoving; },
+    get active() { return stage.active; },
     theme(dark) {
       stage.theme(dark);
       for (const { tile } of tiles) tile.children[0].material.color.copy(line.color);
@@ -662,20 +732,29 @@ export function mountCoralBook(root, spec) {
     const relativeTop = readerSections[i].getBoundingClientRect().top - reader.getBoundingClientRect().top;
     reader.scrollTo({top: reader.scrollTop + relativeTop - 16,behavior:'smooth'});
   }));
+  function schedule() {
+    if (disposed || frameId) return;
+    lastTime = performance.now();
+    frameId = requestAnimationFrame(tick);
+  }
+  const unsubWake = stage.board.stage?.onNeedFrame?.(schedule);
   function morph(duration = 450) {
     if (previous) transition = { from:previous, start:performance.now(), duration };
     dirty = true;
+    schedule();
   }
   function setPlaying(value) {
     playing = value; lastTime = performance.now();
     playButton.textContent = playing ? 'Ⅱ 暂停' : '▶ 播放';
     playButton.setAttribute('aria-pressed',playing);
+    if (playing) schedule();
   }
   function syncSelection() {
     const index = hoveredState >= 0 ? hoveredState : selectedState;
     stage.select?.(index);
     binding?.state?.(index);
     dirty = true;
+    schedule();
   }
   function clearSelection() {
     hoveredState = selectedState = -1;
@@ -691,19 +770,23 @@ export function mountCoralBook(root, spec) {
     transition = null;
     deferred = false; action = seek = null; stopAt = stage.duration;
     time = clamp(value,0,stage.duration); setPlaying(false); dirty = true;
+    schedule();
   }
   function travel(value, auto, end = stage.duration) {
     morph(); action = null; clearSelection(); setPlaying(false); stopAt = end;
     seek = {from:time,to:value,start:performance.now(),auto};
+    schedule();
   }
   function setGhost(value) {
     dirty = true; ghost = ghostBox.checked = Boolean(value); $('.cb-ghost-key').hidden = !ghost;
+    schedule();
   }
   function setTheme(value) {
     dark = value === true || value === 'dark'; root.dataset.theme = dark ? 'dark' : 'light';
     $('.cb-theme').setAttribute('aria-pressed',dark);
     $('.cb-theme').setAttribute('aria-label',dark ? '切换浅色主题' : '切换深色主题');
     stage.board.theme(dark); dirty = true;
+    schedule();
   }
   function toggle() {
     seek = null;
@@ -741,8 +824,9 @@ export function mountCoralBook(root, spec) {
   readerSections.forEach(s => observer.observe(s));
   on(reader,'scroll',sectionAtReadingLine);
   on(root,'pointerdown',() => { pointerDown = true; });
-  on(window,'pointerup',() => { pointerDown = false; });
-  on(window,'pointercancel',() => { pointerDown = false; });
+  on(window,'pointerup',() => { pointerDown = false; if (deferred) schedule(); });
+  on(window,'pointercancel',() => { pointerDown = false; if (deferred) schedule(); });
+  on(reader,'pointerout',() => { if (deferred) schedule(); });
   on(follow,'change',guide);
   on($('.cb-theme'),'click',() => setTheme(!dark));
   const cameraButtons = new Map();
@@ -775,8 +859,8 @@ export function mountCoralBook(root, spec) {
   on(window,'keydown',e => {
     if (e.target.closest('input,button,select,textarea,[contenteditable=true]')) return;
     if (e.code === 'Space' && !e.repeat) { e.preventDefault(); toggle(); }
-    else if (e.code === 'ArrowRight') { e.preventDefault(); travel(Math.min(stage.duration, Math.floor(time) + 1), false); }
-    else if (e.code === 'ArrowLeft') { e.preventDefault(); travel(Math.max(0, Math.ceil(time) - 1), false); }
+    else if (e.code === 'ArrowRight') { e.preventDefault(); travel(Math.min(stage.duration, (Math.floor(time / stepDuration + 1e-6) + 1) * stepDuration), false); }
+    else if (e.code === 'ArrowLeft') { e.preventDefault(); travel(Math.max(0, (Math.ceil(time / stepDuration - 1e-6) - 1) * stepDuration), false); }
     else if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey) { e.preventDefault(); if (action) demoAction(action.from + 1, action.action + 1); else travel(0, true); }
     else if ((e.key === 'g' || e.key === 'G') && !e.ctrlKey && !e.metaKey) { e.preventDefault(); setGhost(!ghost); }
   });
@@ -802,7 +886,7 @@ export function mountCoralBook(root, spec) {
       if (action && stage.allows && !stage.allows(action.from,action.action)) travel(time,false);
     },
     dispose() {
-      disposed = true; cancelAnimationFrame(frameId); observer.disconnect(); controller.abort();
+      disposed = true; cancelAnimationFrame(frameId); frameId = 0; unsubWake?.(); observer.disconnect(); controller.abort();
       if (window.__dimensifyTest?.api === api) {
         delete window.__dimensifyTest;
         delete window.__dimensify;
@@ -815,6 +899,7 @@ export function mountCoralBook(root, spec) {
   const actionDuration = stage.actionDuration ?? 1.8;
   function tick(now) {
     if (disposed) return;
+    frameId = 0;
     const dt = Math.max(0,now-lastTime)/1000; lastTime = now;
     if (deferred && !blocked()) guide();
     if (seek) {
@@ -841,7 +926,7 @@ export function mountCoralBook(root, spec) {
       }
       previous = next; dirty = false;
       const kStep = Math.round(time / stepDuration);
-      const resting = !action && (time === stage.duration || (time / stepDuration) % 1 < .002);
+      const resting = !action && (time === stage.duration || Math.abs(time / stepDuration - kStep) < .002);
       phaseEl.textContent = resting ? (kStep === 0 ? '00 初始分布' : '稳态 · k = ' + kStep) : String((next.phase ?? 0)+1).padStart(2,'0')+'　'+(next.phaseName ?? '');
       phaseEl.style.setProperty('--beat',(resting ? 0 : (next.u ?? 0)*100)+'%');
       massEl.textContent = spec.readout
@@ -863,9 +948,13 @@ export function mountCoralBook(root, spec) {
       }
       binding?.time?.(time);
     }
-    stage.board.draw(previous,now,changed); frameId = requestAnimationFrame(tick);
+    const drew = Boolean(stage.board.draw(previous,now,changed));
+    if (playing || seek || transition || dirty || stage.board.cameraMoving || stage.board.active || drew) {
+      schedule();
+    }
   }
-  setTheme(false); setPlaying(false); setSection(0); tick(performance.now());
+  const urlTheme = new URLSearchParams(window.location.search).get('theme');
+  setTheme(urlTheme === 'dark'); setPlaying(false); setSection(0); tick(performance.now());
   if (typeof window !== 'undefined') {
     window.__ready = false;
     window.__dimensifyTest = window.__dimensify = {

@@ -107,8 +107,10 @@ def coral_sources(demo, entry, config):
     styles = [urlsplit(url).path.rsplit("/", 1)[-1] for url in config.stylesheets]
     sources = {entry: "\n".join(fragment for fragment, _ in config.scripts)}
     pending = [entry]
-    runtime = False
-    mounted = False
+    coral_runtime = False
+    coral_mounted = False
+    film_runtime = False
+    film_mounted = False
     while pending:
         path = pending.pop()
         urls = MODULE_REF.findall(sources[path])
@@ -116,23 +118,34 @@ def coral_sources(demo, entry, config):
             urls += config.script_urls
         for url in urls:
             target = urlsplit(config.imports.get(url, url)).path
-            if target.rsplit("/", 1)[-1] == "coral-book-4d.js":
-                runtime = True
+            basename = target.rsplit("/", 1)[-1]
+            if basename in ("coral-book-4d.js", "film-book.js"):
+                is_film = basename == "film-book.js"
+                mount_name = "mountFilmBook" if is_film else "mountCoralBook"
+                if is_film:
+                    film_runtime = True
+                else:
+                    coral_runtime = True
                 # The stage can import materials successfully even if the entry
-                # imports mountCoralBook from a missing or unrelated module.
+                # imports mountCoralBook/mountFilmBook from a missing or unrelated module.
                 bindings = re.finditer(r"""\bimport\s*(\{[^}]*\}|\*\s+as\s+\w+)\s*from\s*["']"""
                                        + re.escape(url) + r"""["']""", sources[path])
                 code = source_code(sources[path])
+                found_mount = False
                 for binding in bindings:
                     names = binding[1]
                     if names.startswith("*"):
-                        call = re.escape(names.split()[-1]) + r"\s*\.\s*mountCoralBook"
+                        call = re.escape(names.split()[-1]) + r"\s*\.\s*" + mount_name
                     else:
-                        name = re.search(r"\bmountCoralBook\b(?:\s+as\s+(\w+))?", names)
+                        name = re.search(r"\b" + mount_name + r"\b(?:\s+as\s+(\w+))?", names)
                         if not name:
                             continue
-                        call = re.escape(name[1] or "mountCoralBook")
-                    mounted |= bool(re.search(r"\b" + call + r"\s*\(", code))
+                        call = re.escape(name[1] or mount_name)
+                    found_mount |= bool(re.search(r"\b" + call + r"\s*\(", code))
+                if is_film:
+                    film_mounted |= found_mount
+                else:
+                    coral_mounted |= found_mount
                 continue
             if not target.startswith(".") and url not in config.script_urls and url not in config.imports:
                 continue
@@ -147,19 +160,30 @@ def coral_sources(demo, entry, config):
                 continue
             sources[local] = local.read_text(encoding="utf-8-sig")
             pending.append(local)
-    return sources, styles, runtime, mounted
+    profile = "film-book" if ("film-book.css" in styles or film_runtime) else "coral-book-4d"
+    runtime = film_runtime if profile == "film-book" else coral_runtime
+    mounted = film_mounted if profile == "film-book" else coral_mounted
+    return sources, styles, profile, runtime, mounted
 
 
 def lint_coral(demo, entry, coral):
-    sources, styles, runtime, mounted = coral
+    sources, styles, profile, runtime, mounted = coral
     issues = []
     code = "\n".join(source_code(source) for source in sources.values())
-    for ok, expected in [
-        ("coral-book-4d.css" in styles, "coral-book-4d.css stylesheet"),
-        (runtime, "coral-book-4d.js import"),
-        (mounted, "mountCoralBook(...) from coral-book-4d.js"),
-        (re.search(r"\bcreateCoral(?:Stage|Board)\s*\(", code), "createCoralStage(...) or createCoralBoard(...)"),
-    ]:
+    if profile == "film-book":
+        checks = [
+            ("film-book.css" in styles, "film-book.css stylesheet"),
+            (runtime, "film-book.js import"),
+            (mounted, "mountFilmBook(...) from film-book.js"),
+        ]
+    else:
+        checks = [
+            ("coral-book-4d.css" in styles, "coral-book-4d.css stylesheet"),
+            (runtime, "coral-book-4d.js import"),
+            (mounted, "mountCoralBook(...) from coral-book-4d.js"),
+            (re.search(r"\bcreateCoral(?:Stage|Board)\s*\(", code), "createCoralStage(...) or createCoralBoard(...)"),
+        ]
+    for ok, expected in checks:
         if not ok:
             issues.append(issue("lint/coral-style", entry.name, expected, "missing " + expected))
     # Inspect authored styles too, including CSS @imports and dynamically assigned themes.
@@ -249,8 +273,10 @@ def shot(demo, receipt):
     frames = [p for check in receipt["checks"] for p in check.get("frames", {}).values()]
     paths = [*screenshots, *frames, receipt.get("contactSheet")]
     issues = []
-    for label in {"prepare", "flight", "landing", "settle", "ghost", "dark"} - receipt["checks"][0]["frames"].keys():
-        issues.append(issue("shot/missing", label, "CoralBook review frame", "missing frame"))
+    profile = receipt.get("effectiveProfile", "coral-book-4d")
+    required = {"beat1", "beat4", "beat6", "dark", "capture"} if profile == "film-book" else {"prepare", "flight", "landing", "settle", "ghost", "dark"}
+    for label in required - receipt["checks"][0]["frames"].keys():
+        issues.append(issue("shot/missing", label, f"{profile} review frame", "missing frame"))
     for path in paths:
         if not path or not Path(path).is_file() or Path(path).stat().st_size == 0:
             issues.append(issue("shot/missing", path or "screenshot", "nonempty PNG", "missing or empty"))

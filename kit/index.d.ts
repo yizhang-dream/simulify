@@ -11,6 +11,14 @@ declare module "*/coral-book-4d.js" {
   export interface StateHandlers {
     onHoverState?(index: number): void;
     onSelectState?(index: number): void;
+    onOrbitStart?: (() => void) | null;
+  }
+  export interface CameraPose {
+    target?: [number, number, number] | Vector3;
+    radius?: number;
+    phi?: number;
+    theta?: number;
+    zoom?: number;
   }
   type Point = [number, number, number] | Vector3;
   interface ProjectedNote { pos: Point; text: string; alpha?: number }
@@ -24,6 +32,7 @@ declare module "*/coral-book-4d.js" {
   }>;
   export const ease: (x: number) => number;
   export const ramp: (x: number, a: number, b: number) => number;
+  export const invEase: (y: number) => number;
   export class JoinedArc extends Curve<Vector3> {
     constructor(first: Curve<Vector3>, second: Curve<Vector3>, split: number, firstEnd?: number);
     getPoint(t: number, out?: Vector3): Vector3;
@@ -47,16 +56,18 @@ declare module "*/coral-book-4d.js" {
     gridY?: number;
     ariaLabel?: string;
     onOrbitStart?: (() => void) | null;
+    onNeedFrame?: (() => void) | null;
   }): CoralStage;
   export interface CoralStage {
     scene: Scene; camera: OrthographicCamera; renderer: WebGLRenderer; canvas: HTMLCanvasElement;
     orbit: OrbitControls; grid: GridHelper; line: LineBasicMaterial; ghostFill: MeshBasicMaterial;
-    ghostEdge: LineBasicMaterial; dpr: { value: number }; readonly cameraMoving: boolean;
+    ghostEdge: LineBasicMaterial; dpr: { value: number }; readonly cameraMoving: boolean; readonly active: boolean;
     markDirty(): void;
+    onNeedFrame(fn: () => void): () => void;
     material(opts?: MaterialOptions): ShaderMaterial;
     solid(parent: Object3D, geometry: BufferGeometry, material: Material, outline?: LineBasicMaterial): Mesh;
     dropShadow(parent?: Object3D): Mesh;
-    arc(curve: Curve<Vector3>, opts?: { parent?: Object3D; segments?: number; radius?: number; color?: string }): {
+    arc(curve: Curve<Vector3>, opts?: { parent?: Object3D; segments?: number; radialSegments?: number; radius?: number; color?: string }): {
       tube: Mesh; tip: Mesh; update(progress: number, opacity?: number, startLift?: number, endLift?: number): void;
     };
     carrier(geom: BufferGeometry, opts?: { parent?: Object3D; paint?: Material; width?: number; height?: number }): {
@@ -67,12 +78,19 @@ declare module "*/coral-book-4d.js" {
     pick<T extends Object3D>(targets: T[], handlers?: { onHover?(object: T | null): void; onSelect?(object: T): void }): () => void;
     projectNotes(items: ProjectedNote[]): void;
     projectNote(pos: Point | null, text: string, alpha: number): void;
-    view(name: string): void; stepCamera(now: number): boolean; render(): void; theme(dark: boolean): void; dispose(): void;
+    view(name: string): void;
+    setCamera(pose?: CameraPose): void;
+    getCamera(): { target: [number, number, number]; radius: number; phi: number; theta: number; zoom: number };
+    stepCamera(now: number): boolean; render(): void; theme(dark: boolean): void; dispose(): void;
   }
   export function createCoralBoard(host: HTMLElement, states: { id: number; x: number; z: number; hazard?: boolean }[],
     actions: number[][], handlers?: StateHandlers): {
-    draw(frame: any, now: number, changed: boolean): void; view(name: string): void; theme(dark: boolean): void;
-    readonly cameraMoving: boolean; dispose(): void;
+    draw(frame: any, now: number, changed: boolean): boolean; view(name: string): void;
+    setCamera(pose?: CameraPose): void;
+    getCamera(): { target: [number, number, number]; radius: number; phi: number; theta: number; zoom: number };
+    stage: CoralStage;
+    theme(dark: boolean): void;
+    readonly cameraMoving: boolean; readonly active: boolean; dispose(): void;
   };
   export function mountCoralBook(root: HTMLElement, spec: {
     title: string;
@@ -98,4 +116,103 @@ declare module "*/coral-book-4d.js" {
     chapters?: Array<{ title: string; href: string; active?: boolean }>;
     bind?: (reader: HTMLElement, api: any) => { refresh?: (snapshot: any) => void; time?: (t: number) => void; state?: (index: number) => void } | void;
   }): any;
+}
+
+declare module "*/film-book.js" {
+  import type { CameraPose, StateHandlers } from "*/coral-book-4d.js";
+
+  export interface FilmBeatDirectResult {
+    modelTime?: number;
+    params?: Record<string, any>;
+    ghost?: boolean;
+    selected?: number;
+    action?: { from: number; action: number; u: number } | null;
+    camera?: CameraPose | null;
+    phaseLabel?: string;
+    overlay?: { formula?: string; caption?: string };
+  }
+
+  export interface FilmBeat {
+    id: string;
+    section: string;
+    shortTitle?: string;
+    title: string;
+    duration: number;
+    direct: (p: number, ctx: { beat: FilmBeat & { index: number; start: number; end: number }; time: number; totalDuration: number }) => FilmBeatDirectResult;
+  }
+
+  export interface FilmStage {
+    readonly snapshot?: any;
+    readonly cameraMoving?: boolean;
+    readonly active?: boolean;
+    onNeedFrame?: (fn: () => void) => () => void;
+    allows?: (from: number, action: number, overrideParams?: Record<string, any> | null) => boolean;
+    renderFrame: (ctx: {
+      time: number;
+      params: Record<string, any>;
+      action: { from: number; action: number; u: number } | null;
+      ghost: boolean;
+      selected: number;
+      camera: CameraPose | null;
+      beat: FilmBeat;
+      localP: number;
+      now: number;
+    }) => any;
+    stepIdle?: (now: number) => boolean;
+    view?: (name: string) => void;
+    setTheme?: (dark: boolean) => void;
+    dispose?: () => void;
+  }
+
+  export interface FilmBookSpec {
+    title: string;
+    breadcrumb?: string;
+    source?: string;
+    intro?: string;
+    defaultSplit?: number;
+    cameraPresets?: string[];
+    createStage: (host: HTMLElement, handlers: StateHandlers) => FilmStage;
+    beats: FilmBeat[];
+    sections: Array<{ id: string; number: string; title: string; html: string }>;
+    readout?: (frame: any, params: Record<string, any>) => string;
+    bind?: (column: HTMLElement, api: FilmBookApi) => {
+      state?: (index: number) => void;
+      sync?: (ctx: {
+        time: number;
+        beat: FilmBeat;
+        localP: number;
+        params: Record<string, any>;
+        ghost: boolean;
+        frame: any;
+        snapshot: any;
+        modelTime: number;
+        overrides: boolean;
+      }) => void;
+    } | void;
+  }
+
+  export interface FilmBookApi {
+    readonly time: number;
+    readonly duration: number;
+    readonly playing: boolean;
+    readonly beats: Array<FilmBeat & { index: number; start: number; end: number }>;
+    readonly snapshot: any;
+    readonly frame: any;
+    readonly split: number;
+    seek(t: number): any;
+    play(): void;
+    pause(): void;
+    jumpToBeat(id: string, autoPlay?: boolean): void;
+    setSplit(pct: number): void;
+    setCollapsed(val: boolean): void;
+    setTheme(mode: boolean | 'light' | 'dark' | null): void;
+    selectState(index: number): void;
+    overrideParams(patch: Record<string, any>): void;
+    overrideGhost(val: boolean): void;
+    demoAction(from1: number, action1: number): void;
+    clearOverrides(resume?: boolean): void;
+    dispose(): void;
+  }
+
+  export function mountFilmBook(root: HTMLElement, spec: FilmBookSpec): FilmBookApi;
 }

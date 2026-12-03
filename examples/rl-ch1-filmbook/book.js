@@ -1,5 +1,12 @@
-import { ramp } from '../../kit/coral-book-4d.js';
+import { invEase, ramp } from '../../kit/coral-book-4d.js';
 import { createFilmStage } from './stage.js';
+
+export function markovStepTime(step, beat) {
+  const clamped = Math.max(0, Math.min(6, step));
+  const p = 0.03 + 0.92 * invEase(clamped / 6);
+  const t = beat.start + p * beat.duration;
+  return clamped === 6 ? Math.min(beat.end - 1e-4, t) : t;
+}
 
 const mix = (a, b, t) => a + (b - a) * t;
 const mixVec = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
@@ -435,8 +442,7 @@ export const filmBook = {
           const step = row.sectionRowIndex;
           const chainBeat = api.beats.find((b) => b.id === 'markov-chain');
           if (chainBeat) {
-            const targetT = chainBeat.start + (step / 6) * chainBeat.duration * 0.92 + 0.05;
-            api.seek(targetT);
+            api.seek(markovStepTime(step, chainBeat));
           }
         }
       }

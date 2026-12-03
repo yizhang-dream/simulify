@@ -136,7 +136,7 @@ def check_coral(page, shot, primary, dpr, errors):
         # WebGL and the compositor to present that frame before copying pixels.
         canvas.evaluate("""async el => {
           await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-          el.getContext('webgl2').finish();
+          (el.getContext('webgl2') || el.getContext('webgl'))?.finish();
         }""")
         return canvas.screenshot(style='.cb-viewport > :not(canvas) { visibility: hidden !important }')
     def frame(label):
@@ -318,6 +318,126 @@ def check_coral(page, shot, primary, dpr, errors):
     return result
 
 
+def check_filmbook(page, shot, primary, dpr, errors, url, ctx):
+    width, height = page.viewport_size['width'], page.viewport_size['height']
+    failures, frames, metrics = [], {}, {}
+    result = dict(effectiveProfile='film-book', viewport=f'{width}x{height}', url=page.url,
+                  screenshot=str(shot), frames=frames, failures=failures, metrics=metrics, **errors)
+    shot.parent.mkdir(parents=True, exist_ok=True)
+    canvas = page.locator('.fb-viewport canvas').first
+    def pixels():
+        canvas.evaluate("""async el => {
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          (el.getContext('webgl2') || el.getContext('webgl'))?.finish();
+        }""")
+        return canvas.screenshot(style='.fb-viewport > :not(canvas) { visibility: hidden !important }')
+    def frame(label):
+        path = shot.with_name(f'{shot.stem}-{label}.png')
+        page.screenshot(path=str(path))
+        frames[label] = str(path)
+    def seek(t):
+        page.evaluate("t => window.__dimensifyTest.seek(t)", t)
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        return page.evaluate("() => window.__dimensifyTest.getState()")
+    def require(condition, name):
+        if not condition:
+            failures.append(name)
+    try:
+        page.screenshot(path=str(shot))
+        layout = page.evaluate("""() => {
+          const q = s => document.querySelector(s);
+          const excess = el => el ? (el.scrollWidth - el.clientWidth) : 0;
+          return {ready: window.__ready === true && !!window.__dimensifyTest?.ready,
+            overflow: Math.max(...[document.documentElement, q('.fb-column'), q('.fb-stage-pane'),
+              q('.fb-top'), q('.fb-transport')].map(excess)),
+            math: document.querySelectorAll('.fb-column .katex math').length,
+            mathErrors: document.querySelectorAll('.katex-error').length,
+            rawMath: /\\\\[[(]/.test(q('.fb-column').textContent),
+            styledMath: getComputedStyle(q('.katex') || q('.fb-column')).fontFamily.includes('KaTeX'),
+            canvasHeight: q('.fb-viewport canvas')?.clientHeight || 0}
+        }""")
+        metrics.update(layout)
+        require(layout['ready'], 'missing ready FilmBook hook')
+        require(layout['overflow'] <= 1, 'horizontal overflow')
+        require(layout['math'] > 0 and layout['styledMath'] and not layout['mathErrors'] and not layout['rawMath'], 'KaTeX')
+        require(layout['canvasHeight'] >= 100, 'canvas too small')
+        light_color = page.locator('.fb').evaluate("e => getComputedStyle(e).backgroundColor")
+        state = seek(0)
+        first = pixels()
+        metrics['print'] = coral_print_pixels(first, dpr)
+        require(metrics['print']['passed'], 'paper / ink / diagonal coral hatch')
+        if primary:
+            dur = state['duration']
+            require(dur > 0, 'positive duration')
+            beat0_dur = page.evaluate("() => window.__dimensifyTest.api.beats[0].duration")
+            t1 = min(dur * 0.1, beat0_dur * 0.25)
+            t2 = dur * 0.45
+            t3 = dur * 0.78
+            beat_images = []
+            for label, t in (('beat1', t1), ('beat4', t2), ('beat6', t3)):
+                st = seek(t)
+                if label == 'beat1' and page.locator('.fb-column [data-state]').count():
+                    require(page.locator('.fb-column [data-state][aria-pressed="true"]').count() == 1,
+                            'directed.selected highlights chip')
+                beat_images.append((t, pixels(), st))
+                frame(label)
+            changes = [png_mean_abs_diff(a[1], b[1]) for a, b in zip(beat_images, beat_images[1:])]
+            seek(t1)
+            rewind = png_mean_abs_diff(beat_images[0][1], pixels())
+            metrics.update(beatDiff=changes, rewindDiff=rewind)
+            require(min(changes) > .025 and rewind < .015, 'beat motion / deterministic rewind')
+            page.locator('.fb-theme-btn').click()
+            dark_color = page.locator('.fb').evaluate("e => getComputedStyle(e).backgroundColor")
+            require(page.evaluate('window.__dimensifyTest.getState().dark') and dark_color != light_color, 'dark theme')
+            rgb = np.asarray(Image.open(io.BytesIO(pixels())).convert('RGB'), dtype=np.int16)
+            def coverage(color, tolerance=3):
+                return float((np.abs(rgb - color).max(axis=2) <= tolerance).mean())
+            metrics['dark'] = {'paperCap': coverage((58, 54, 49)), 'inkFace': coverage((22, 20, 18)),
+                               'outline': coverage((200, 185, 166), 16), 'brightPaper': coverage((250, 246, 238))}
+            dark = metrics['dark']
+            require(dark['paperCap'] > .005 and dark['inkFace'] > .001 and dark['outline'] > .0002
+                    and dark['brightPaper'] < .004, 'dark print luminance and contrast')
+            frame('dark')
+            page.locator('.fb-theme-btn').click()
+            require(page.locator('.fb').evaluate("e => getComputedStyle(e).backgroundColor") == light_color, 'light theme restore')
+            page.locator('.fb-toggle-col').click()
+            require(page.locator('.fb').get_attribute('data-collapsed') == 'true', 'collapse column')
+            page.locator('.fb-toggle-col').click()
+            require(page.locator('.fb').get_attribute('data-collapsed') == 'false', 'expand column')
+            sep = '&' if '?' in url else '?'
+            cap_page = ctx.new_page()
+            try:
+                cap_page.goto(f"{url}{sep}capture=stage&t={t2:.2f}")
+                cap_page.wait_for_function('window.__ready === true', timeout=15000)
+                cap_page.evaluate('document.fonts.ready')
+                cap_page.evaluate('() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))')
+                cap_metrics = cap_page.evaluate("""() => {
+                  const q = s => document.querySelector(s);
+                  const c = q('.fb-viewport canvas');
+                  return {
+                    topH: q('.fb-top')?.offsetHeight || 0,
+                    colH: q('.fb-column')?.offsetHeight || 0,
+                    transH: q('.fb-transport')?.offsetHeight || 0,
+                    cw: c?.clientWidth || 0,
+                    ch: c?.clientHeight || 0,
+                    vw: window.innerWidth,
+                    vh: window.innerHeight,
+                  };
+                }""")
+                require(cap_metrics['topH'] == 0 and cap_metrics['colH'] == 0 and cap_metrics['transH'] == 0
+                        and cap_metrics['cw'] >= cap_metrics['vw'] * 0.95 and cap_metrics['ch'] >= cap_metrics['vh'] * 0.95,
+                        'capture=stage layout')
+                cap_path = shot.with_name(f'{shot.stem}-capture.png')
+                cap_page.screenshot(path=str(cap_path))
+                frames['capture'] = str(cap_path)
+            finally:
+                cap_page.close()
+    except Exception as exc:
+        failures.append(str(exc))
+    result['passed'] = not failures and not any(errors.values())
+    return result
+
+
 def check_target(browser, url, shot, width, height, primary, dpr):
     ctx = browser.new_context(viewport={'width': width, 'height': height},
                               device_scale_factor=dpr, has_touch=width <= 390)
@@ -336,6 +456,9 @@ def check_target(browser, url, shot, width, height, primary, dpr):
         page.goto(url)
         page.wait_for_function('window.__ready === true', timeout=15000)
         page.evaluate('document.fonts.ready')
+        profile = page.evaluate("() => window.__dimensifyTest?.profile || 'coral-book-4d'")
+        if profile == 'film-book':
+            return check_filmbook(page, shot, primary, dpr, errors, url, ctx)
         return check_coral(page, shot, primary, dpr, errors)
     except Exception as exc:
         return dict(viewport=f'{width}x{height}', screenshot=str(shot), frames={}, metrics={},
@@ -367,7 +490,8 @@ def main():
     finally:
         server.shutdown()
         server.server_close()
-    receipt = dict(effectiveProfile='coral-book-4d', checks=results, passed=all(r['passed'] for r in results),
+    effective_profile = results[0].get('effectiveProfile', 'coral-book-4d') if results else 'coral-book-4d'
+    receipt = dict(effectiveProfile=effective_profile, checks=results, passed=all(r['passed'] for r in results),
                    contactSheet=save_contact_sheet(results, out / f'{slug}-contact-sheet.png'))
     (out / f'{slug}-receipt.json').write_text(json.dumps(receipt, indent=2, ensure_ascii=False), encoding='utf-8')
     for check in results:

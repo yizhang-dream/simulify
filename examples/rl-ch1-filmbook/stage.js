@@ -46,8 +46,11 @@ export function createFilmStage(host, handlers) {
       return frame;
     },
     stepIdle(now) {
-      if (lastFrame) board.draw(lastFrame, now, false);
+      return Boolean(lastFrame && board.draw(lastFrame, now, false));
     },
+    get cameraMoving() { return board.cameraMoving; },
+    get active() { return board.active; },
+    onNeedFrame(fn) { return board.stage.onNeedFrame(fn); },
     view(name) { board.view(name); },
     setTheme(dark) { board.theme(dark); },
     dispose() { board.dispose(); },

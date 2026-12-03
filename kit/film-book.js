@@ -247,6 +247,7 @@ export function mountFilmBook(root, spec) {
   let selectedState = -1;
   let lastFrame = null;
   let lastSnapshot = null;
+  let lastEffectiveSelection = -1;
   let disposed = false;
   let rafId = 0;
   let lastRafNow = performance.now();
@@ -312,24 +313,38 @@ export function mountFilmBook(root, spec) {
     },
     onOrbitStart() {
       enterOverride({ camera: true }, false);
+      syncCameraButtons('');
+      schedule();
     },
   });
 
   // Camera preset buttons (if stage supports preset views)
   const camPresets = spec.cameraPresets ?? ['等轴', '正视', '俯视', '复位'];
+  const camButtons = new Map();
+  function syncCameraButtons(name) {
+    for (const [k, b] of camButtons) {
+      b.setAttribute('aria-pressed', String(k === name));
+    }
+  }
   if (stage.view) {
     for (const name of camPresets) {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = name;
+      b.setAttribute('aria-pressed', 'false');
+      camButtons.set(name, b);
       on(b, 'click', () => {
         if (name === '复位') {
           overrides.camera = false;
           syncOverrideUI();
+          syncCameraButtons('');
           renderAt(time, { fromUser: false, skipScroll: true });
+          schedule();
         } else {
           enterOverride({ camera: true }, false);
+          syncCameraButtons(name);
           stage.view(name);
+          schedule();
         }
       });
       camerasWrap.append(b);
@@ -398,6 +413,7 @@ export function mountFilmBook(root, spec) {
   function clearOverrides(resume = false) {
     overrides = { active: false, camera: false, params: null, ghost: null, action: null };
     syncOverrideUI();
+    syncCameraButtons('');
     renderAt(time, { fromUser: false, skipScroll: true });
     if (resume) setPlaying(true);
   }
@@ -409,11 +425,13 @@ export function mountFilmBook(root, spec) {
       // Resuming the film smoothly hands control back to the director track
       overrides = { active: false, camera: false, params: null, ghost: null, action: null };
       syncOverrideUI();
+      syncCameraButtons('');
     }
     playing = val;
     lastRafNow = performance.now();
     playBtn.textContent = playing ? 'Ⅱ 暂停' : '▶ 播放';
     playBtn.setAttribute('aria-pressed', String(playing));
+    if (playing) schedule();
   }
 
   function syncColumnBeat(beat, skipScroll) {
@@ -469,7 +487,12 @@ export function mountFilmBook(root, spec) {
     const effectiveAction = overrides.action
       ? { from: overrides.action.from, action: overrides.action.action, u: overrides.action.u }
       : (directed.action ?? null);
-    const activeSelection = hoveredState >= 0 ? hoveredState : selectedState;
+    const directedSelection = Number.isInteger(directed.selected) ? directed.selected : -1;
+    const activeSelection = hoveredState >= 0 ? hoveredState : (selectedState >= 0 ? selectedState : directedSelection);
+    if (activeSelection !== lastEffectiveSelection) {
+      lastEffectiveSelection = activeSelection;
+      binding?.state?.(activeSelection);
+    }
     const effectiveCamera = overrides.camera ? null : (directed.camera ?? null);
 
     const frame = stage.renderFrame({
@@ -548,6 +571,7 @@ export function mountFilmBook(root, spec) {
     root.style.setProperty('--pane-split', `${splitPct.toFixed(2)}%`);
     splitter.setAttribute('aria-valuenow', String(Math.round(splitPct)));
     stage.stepIdle?.(performance.now());
+    schedule();
   }
 
   function setCollapsed(val) {
@@ -556,6 +580,7 @@ export function mountFilmBook(root, spec) {
     toggleColBtn.setAttribute('aria-pressed', String(collapsed));
     toggleColBtn.textContent = collapsed ? '☰ 展开专栏' : '☰ 收起专栏';
     stage.stepIdle?.(performance.now());
+    schedule();
   }
 
   let dragActive = false;
@@ -626,6 +651,22 @@ export function mountFilmBook(root, spec) {
   on(scrubber, 'pointerup', stopScrub);
   on(scrubber, 'pointercancel', stopScrub);
   on(scrubber, 'pointerleave', () => { if (!scrubbing) hoverTip.classList.remove('visible'); });
+  on(scrubber, 'keydown', (e) => {
+    const step = e.shiftKey ? 0.25 : 1;
+    let next = null;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = time - step;
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = time + step;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = totalDuration;
+    else if (e.key === 'PageUp') next = beats[Math.max(0, activeBeatIndex - 1)]?.start ?? 0;
+    else if (e.key === 'PageDown') next = beats[Math.min(beats.length - 1, activeBeatIndex + 1)]?.start ?? totalDuration;
+    if (next === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setPlaying(false);
+    clearOverrides(false);
+    renderAt(next, { fromUser: true });
+  });
 
   // ── Buttons & Keyboard ────────────────────────────────────────────────
   on(playBtn, 'click', () => setPlaying(!playing));
@@ -700,6 +741,7 @@ export function mountFilmBook(root, spec) {
       setPlaying(false);
       overrides = { active: false, camera: false, params: null, ghost: null, action: null };
       syncOverrideUI();
+      syncCameraButtons('');
       return renderAt(t, { fromUser: false, skipScroll: captureMode });
     },
     play() { setPlaying(true); },
@@ -733,25 +775,53 @@ export function mountFilmBook(root, spec) {
         action: { from: from1 - 1, action: action1 - 1, u: 0, playing: true, duration: 1.8 },
       }, true);
       renderAt(time, { fromUser: true, skipScroll: true });
+      schedule();
     },
     clearOverrides,
     dispose() {
       disposed = true;
       cancelAnimationFrame(rafId);
+      rafId = 0;
+      unsubWake?.();
       controller.abort();
       sfx.dispose();
       stage.dispose?.();
+      if (typeof window !== 'undefined') {
+        if (window.__filmBook === api) delete window.__filmBook;
+        if (window.__dimensifyTest?.api === api) {
+          delete window.__dimensifyTest;
+          delete window.__dimensify;
+          delete window.__seek;
+          delete window.__duration;
+          delete window.__readyPromise;
+          window.__ready = false;
+        }
+      }
       root.replaceChildren();
+      root.classList.remove('fb', 'fb-dragging');
+      delete root.dataset.theme;
+      delete root.dataset.collapsed;
+      delete root.dataset.capture;
+      root.style.removeProperty('--pane-split');
     },
   };
 
   const binding = spec.bind?.(column, api);
+  const unsubWake = stage.onNeedFrame?.(schedule);
 
-  // Main animation loop (only advances when playing, manual action animating, or manual orbit damping)
+  function schedule() {
+    if (disposed || rafId) return;
+    lastRafNow = performance.now();
+    rafId = requestAnimationFrame(tick);
+  }
+
+  // Main animation loop (only runs while playing, manual action animating, or stage camera active)
   function tick(now) {
     if (disposed) return;
+    rafId = 0;
     const dt = Math.min(0.1, Math.max(0, (now - lastRafNow) / 1000));
     lastRafNow = now;
+    let idleDrew = false;
     if (playing) {
       const nextT = time + dt * speed;
       if (nextT >= totalDuration) {
@@ -765,9 +835,11 @@ export function mountFilmBook(root, spec) {
       if (overrides.action.u >= 1) overrides.action.playing = false;
       renderAt(time, { fromUser: false, skipScroll: true });
     } else {
-      stage.stepIdle?.(now);
+      idleDrew = Boolean(stage.stepIdle?.(now));
     }
-    rafId = requestAnimationFrame(tick);
+    if (playing || overrides.action?.playing || idleDrew || stage.active) {
+      schedule();
+    }
   }
 
   // Hydrate KaTeX (column prose + stage formulas) and signal window.__ready
@@ -775,6 +847,7 @@ export function mountFilmBook(root, spec) {
     try {
       const mod = await import('katex');
       katexLib = mod.default;
+      lastFormulaKey = '';
       await typesetTree(column, katexLib);
       if (document.fonts?.ready) await document.fonts.ready;
     } catch (err) {
@@ -784,16 +857,43 @@ export function mountFilmBook(root, spec) {
     const startT = Number(paramsUrl.get('t'));
     renderAt(Number.isFinite(startT) ? startT : 0, { fromUser: false, skipScroll: captureMode });
     if (paramsUrl.has('play') && !captureMode) setPlaying(true);
+    if (typeof window !== 'undefined' && !disposed) {
+      window.__ready = true;
+      if (window.__dimensifyTest?.api === api) window.__dimensifyTest.ready = true;
+    }
     return true;
   })();
 
   if (typeof window !== 'undefined') {
     window.__duration = totalDuration;
     window.__seek = (t) => api.seek(t);
-    window.__ready = readyPromise;
+    window.__ready = false;
+    window.__readyPromise = readyPromise;
     window.__filmBook = api;
+    window.__dimensifyTest = window.__dimensify = {
+      profile: 'film-book',
+      ready: false,
+      api,
+      seek: (t) => api.seek(t),
+      getState: () => ({
+        time,
+        duration: totalDuration,
+        playing,
+        dark: isDark,
+        collapsed,
+        split: splitPct,
+        beatIndex: activeBeatIndex,
+        beatId: beats[activeBeatIndex]?.id ?? null,
+        selected: lastEffectiveSelection,
+        overrides: overrides.active,
+        cameraMoving: Boolean(stage.cameraMoving),
+        captureMode,
+      }),
+      setTheme: (v) => api.setTheme(v),
+      view: (v) => stage.view?.(v),
+    };
   }
 
-  rafId = requestAnimationFrame(tick);
+  schedule();
   return api;
 }

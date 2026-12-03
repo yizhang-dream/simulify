@@ -9,7 +9,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const three = new URL('../kit/vendor/three/three.module.js', import.meta.url).href;
 registerHooks({ resolve(specifier, context, next) { return next(specifier === 'three' ? three : specifier, context); } });
-const { createCoralMaterial } = await import('../kit/coral-book-4d.js');
+const { createCoralMaterial, ease, invEase } = await import('../kit/coral-book-4d.js');
+for (const y of [0, 0.1, 1 / 6, 0.5, 5 / 6, 1]) {
+  assert.ok(Math.abs(ease(invEase(y)) - y) < 1e-12, `invEase(${y})`);
+}
 for (const preset of ['paper', 'puck', 'hazard', 'accent', 'muted']) {
   const mat = createCoralMaterial(preset);
   const cap = () => mat.uniforms.cap.value.getHexString();
@@ -89,11 +92,11 @@ try {
     }
     assert.deepEqual(evaluateStep(1.46, { rate }).loads, [(1 - rate) * rate, rate * rate]);
   }
-  function expectGate(code, source, file = stageFile) {
+  function expectGate(code, source, file = stageFile, target = coralBookTarget) {
     const original = fs.readFileSync(file, 'utf8');
     try {
       fs.writeFileSync(file, source);
-      const result = runPython(['scripts/finalize.py', coralBookTarget, '--json']);
+      const result = runPython(['scripts/finalize.py', target, '--json']);
       assert.equal(result.status, 1, result.stderr);
       const failed = JSON.parse(result.stdout).gates.find(g => g.status === 'fail');
       assert.ok(failed.issues.some(i => i.code === code), JSON.stringify(failed));
@@ -120,6 +123,53 @@ try {
   console.log('[OK] CoralBook style lock, finite deterministic motion, transfer mass and Ghost regression checks');
   assert.notEqual(runPython(['scripts/new_bench.py', coralBookTarget, '--with-vendor']).status, 0);
   assert.equal(fs.readFileSync(stageFile, 'utf8'), stageSource);
+
+  const { filmBook, markovStepTime } = await import('../examples/rl-ch1-filmbook/book.js');
+  assert.equal(filmBook.beats.length, 7);
+  let cursor = 0;
+  const scheduledBeats = filmBook.beats.map((b, index) => {
+    assert.ok(Number.isFinite(b.duration) && b.duration > 0);
+    const start = cursor;
+    cursor += b.duration;
+    return { ...b, index, start, end: cursor };
+  });
+  function assertFinite(value, label) {
+    if (typeof value === 'number') assert.ok(Number.isFinite(value), label);
+    else if (value && typeof value === 'object') {
+      for (const [k, v] of Object.entries(value)) assertFinite(v, `${label}.${k}`);
+    }
+  }
+  for (const b of scheduledBeats) {
+    for (const p of [0, 0.25, 0.5, 0.75, 1]) {
+      const out = b.direct(p, { beat: b, time: b.start + p * b.duration, totalDuration: cursor });
+      assertFinite(out, `${b.id}@${p}`);
+    }
+  }
+  assert.equal(scheduledBeats[0].direct(0.2).selected, 0);
+  assert.equal(scheduledBeats[0].direct(0.5).selected, 8);
+  assert.equal(scheduledBeats[0].direct(0.8).selected, 5);
+  const chainBeat = scheduledBeats.find(b => b.id === 'markov-chain');
+  for (let step = 0; step <= 6; step++) {
+    const t = markovStepTime(step, chainBeat);
+    assert.ok(t >= chainBeat.start && t < chainBeat.end, `step ${step} inside beat`);
+    const localP = (t - chainBeat.start) / chainBeat.duration;
+    const mt = chainBeat.direct(localP).modelTime;
+    assert.ok(Math.abs(mt - step) < (step === 6 ? 1e-3 : 1e-9), `step ${step} -> modelTime ${mt}`);
+  }
+
+  const filmBookTarget = path.join(benchRoot, 'film book');
+  fs.cpSync(path.join(ROOT, 'examples', 'rl-ch1-filmbook'), filmBookTarget, { recursive: true });
+  const filmHtmlPath = path.join(filmBookTarget, 'index.html');
+  const filmHtml = fs.readFileSync(filmHtmlPath, 'utf8')
+    .replaceAll('../../kit/katex/', pathToFileURL(path.join(ROOT, 'kit', 'katex')).href + '/')
+    .replaceAll('../../kit/', pathToFileURL(path.join(ROOT, 'kit')).href + '/')
+    .replace('mountFilmBook(', 'mountFilmBook(');
+  fs.writeFileSync(filmHtmlPath, filmHtml);
+  const filmStagePath = path.join(filmBookTarget, 'stage.js');
+  const filmStageSrc = fs.readFileSync(filmStagePath, 'utf8');
+  expectGate('lint/coral-style', filmStageSrc + '\nMeshStandardMaterial', filmStagePath, filmBookTarget);
+  expectGate('lint/coral-style', filmHtml.replace('film-book.css', 'other.css'), filmHtmlPath, filmBookTarget);
+  console.log('[OK] FilmBook beat choreography, invEase step seeking and FilmBook lint checks');
 } finally {
   fs.rmSync(benchRoot, { recursive: true, force: true });
 }

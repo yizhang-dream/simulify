@@ -765,6 +765,9 @@ body:has(.fb) {
 @media (max-width: 860px) {
   body:has(.fb) { overflow: auto; }
   .fb { height: auto; min-height: 100dvh; }
+  .fb-top { gap: 8px; }
+  .fb-top-tools { gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .fb-toggle-col, .fb-aspect-btn { display: none; }
   .fb-layout { display: flex; flex-direction: column; }
   .fb-splitter { display: none; }
   .fb-stage-pane { order: -1; height: clamp(340px, 52dvh, 520px); position: sticky; top: 48px; z-index: 12; }
