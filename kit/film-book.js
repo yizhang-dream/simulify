@@ -83,7 +83,11 @@ async function typesetTree(element, katexMod) {
       fragment.append(node.data.slice(last, m.index));
       const displayMode = m[2] !== undefined;
       const span = document.createElement('span');
-      katex.render(m[1] ?? m[2], span, { displayMode, throwOnError: false, output: 'htmlAndMathml' });
+      katex.render(m[1] ?? m[2], span, {
+        displayMode, throwOnError: false, output: 'htmlAndMathml',
+        trust: (ctx) => ctx.command === '\\htmlClass' || ctx.command === '\\htmlData',
+        strict: 'ignore',
+      });
       fragment.append(span);
       last = m.index + m[0].length;
     }
@@ -125,11 +129,13 @@ export function mountFilmBook(root, spec) {
     </section>`;
   }).join('');
 
+  const hasCheckpoints = beats.some((b) => Boolean(b.checkpoint));
   root.innerHTML = `
     <header class="fb-top">
       <b class="fb-brand"><span class="fb-cube" aria-hidden="true"></span>Dimensify <em>FilmBook</em></b>
       <span class="fb-crumb">${spec.breadcrumb ?? ''} · ${spec.title}</span>
       <div class="fb-top-tools">
+        ${hasCheckpoints ? '<button type="button" class="fb-pill-btn fb-quiz-btn" aria-pressed="false" title="在关键反直觉节点暂停，先预测再看演进">先猜后演</button>' : ''}
         <button type="button" class="fb-pill-btn fb-toggle-col" aria-pressed="false" title="收起或展开讲义专栏">☰ 收起专栏</button>
         <button type="button" class="fb-pill-btn fb-follow-btn" aria-pressed="true" title="播放时自动跟随高亮专栏段落">随影片高亮</button>
         <button type="button" class="fb-pill-btn fb-aspect-btn" aria-pressed="false" title="在自适应铺满与 16:9 影片画幅间切换">16:9 画框</button>
@@ -164,8 +170,9 @@ export function mountFilmBook(root, spec) {
                 <div class="fb-cameras" aria-label="视角预设"></div>
               </div>
             </div>
+            <div class="fb-checkpoint" hidden></div>
             <div class="fb-overlay">
-              <div class="fb-formula-card" hidden></div>
+              <div class="fb-formula-card" hidden><div class="fb-formula-tex"></div><div class="fb-formula-live" hidden></div></div>
               <div class="fb-caption" hidden></div>
             </div>
           </div>
@@ -202,6 +209,7 @@ export function mountFilmBook(root, spec) {
         </div>
       </section>
     </div>
+    <div class="fb-popover" role="tooltip" hidden></div>
   `;
 
   const $ = (sel) => root.querySelector(sel);
@@ -217,6 +225,11 @@ export function mountFilmBook(root, spec) {
   const overridePill = $('.fb-override-pill');
   const camerasWrap = $('.fb-cameras');
   const formulaCard = $('.fb-formula-card');
+  const formulaTexEl = $('.fb-formula-tex');
+  const formulaLiveEl = $('.fb-formula-live');
+  const checkpointEl = $('.fb-checkpoint');
+  const quizBtn = $('.fb-quiz-btn');
+  const popoverEl = $('.fb-popover');
   const captionEl = $('.fb-caption');
   const scrubber = $('.fb-scrubber-wrap');
   const hoverTip = $('.fb-hover-tip');
@@ -245,6 +258,8 @@ export function mountFilmBook(root, spec) {
   let activeBeatIndex = -1;
   let hoveredState = -1;
   let selectedState = -1;
+  let quizMode = false;
+  const answeredCheckpoints = new Set();
   let lastFrame = null;
   let lastSnapshot = null;
   let lastEffectiveSelection = -1;
@@ -358,8 +373,8 @@ export function mountFilmBook(root, spec) {
   const formulaCache = new Map();
   let lastFormulaKey = '';
 
-  function renderFormulaOverlay(tex) {
-    if (!tex) {
+  function renderFormulaOverlay(tex, liveText) {
+    if (!tex && !liveText) {
       if (lastFormulaKey !== '') {
         formulaCard.hidden = true;
         lastFormulaKey = '';
@@ -367,18 +382,29 @@ export function mountFilmBook(root, spec) {
       return;
     }
     formulaCard.hidden = false;
-    if (tex === lastFormulaKey) return;
-    lastFormulaKey = tex;
-    if (formulaCache.has(tex)) {
-      formulaCard.innerHTML = formulaCache.get(tex);
-      return;
+    if (tex !== lastFormulaKey) {
+      lastFormulaKey = tex;
+      if (!tex) {
+        formulaTexEl.textContent = '';
+      } else if (formulaCache.has(tex)) {
+        formulaTexEl.innerHTML = formulaCache.get(tex);
+      } else if (katexLib) {
+        const html = katexLib.renderToString(tex, {
+          displayMode: false, throwOnError: false, output: 'htmlAndMathml',
+          trust: (ctx) => ctx.command === '\\htmlClass' || ctx.command === '\\htmlData',
+          strict: 'ignore',
+        });
+        formulaCache.set(tex, html);
+        formulaTexEl.innerHTML = html;
+      } else {
+        formulaTexEl.textContent = tex;
+      }
     }
-    if (katexLib) {
-      const html = katexLib.renderToString(tex, { displayMode: false, throwOnError: false, output: 'htmlAndMathml' });
-      formulaCache.set(tex, html);
-      formulaCard.innerHTML = html;
+    if (liveText) {
+      formulaLiveEl.hidden = false;
+      formulaLiveEl.textContent = liveText;
     } else {
-      formulaCard.textContent = tex;
+      formulaLiveEl.hidden = true;
     }
   }
 
@@ -496,6 +522,9 @@ export function mountFilmBook(root, spec) {
     if (activeSelection !== lastEffectiveSelection) {
       lastEffectiveSelection = activeSelection;
       binding?.state?.(activeSelection);
+      for (const el of root.querySelectorAll('[data-sym-state]')) {
+        el.classList.toggle('is-linked', Number(el.dataset.symState) === activeSelection);
+      }
     }
     const effectiveCamera = overrides.camera ? null : (directed.camera ?? null);
 
@@ -529,7 +558,38 @@ export function mountFilmBook(root, spec) {
     const overlay = overrides.active && overrides.action
       ? { formula: null, caption: frame?.note ? `手动演练：${frame.note}` : '手动接管模式 · 自由试错或点击右上角回到影片' }
       : (directed.overlay ?? {});
-    renderFormulaOverlay(overlay.formula ?? '');
+    renderFormulaOverlay(overlay.formula ?? '', overlay.live ?? frame?.equation ?? '');
+    for (const el of formulaTexEl.querySelectorAll('[data-sym-state]')) {
+      el.classList.toggle('is-linked', Number(el.dataset.symState) === activeSelection);
+    }
+    if (playing && quizMode && !captureMode && beat.checkpoint && !answeredCheckpoints.has(beat.id) && localP >= (beat.checkpoint.at ?? 0.2)) {
+      setPlaying(false);
+      checkpointEl.hidden = false;
+      const cp = beat.checkpoint;
+      checkpointEl.innerHTML = `<strong>先猜后演</strong><p>${cp.prompt}</p><div class="fb-cp-opts">${cp.options.map((opt, idx) => `<button type="button" data-cp-opt="${idx}">${opt}</button>`).join('')}</div><div class="fb-cp-fb" hidden></div>`;
+      checkpointEl.onclick = (ev) => {
+        const b = ev.target.closest('[data-cp-opt]');
+        if (b) {
+          answeredCheckpoints.add(beat.id);
+          const idx = Number(b.dataset.cpOpt);
+          const ok = idx === cp.answer;
+          for (const btn of checkpointEl.querySelectorAll('[data-cp-opt]')) {
+            btn.setAttribute('aria-pressed', String(btn === b));
+          }
+          const fb = checkpointEl.querySelector('.fb-cp-fb');
+          fb.hidden = false;
+          fb.className = 'fb-cp-fb ' + (ok ? 'is-ok' : 'is-hint');
+          fb.innerHTML = `${ok ? '✓ 预判准确：' : '↺ 对照直觉：'}${cp.explain} <button type="button" class="fb-cp-go">继续演示 ▶</button>`;
+          return;
+        }
+        if (ev.target.closest('.fb-cp-go')) {
+          checkpointEl.hidden = true;
+          setPlaying(true);
+        }
+      };
+    } else if (checkpointEl && !checkpointEl.hidden && answeredCheckpoints.has(beat.id) && playing) {
+      checkpointEl.hidden = true;
+    }
     if (overlay.caption) {
       captionEl.hidden = false;
       captionEl.textContent = overlay.caption;
@@ -694,6 +754,94 @@ export function mountFilmBook(root, spec) {
   });
   on(overridePill, 'click', () => clearOverrides(false));
   on(toggleColBtn, 'click', () => setCollapsed(!collapsed));
+  if (quizBtn) {
+    on(quizBtn, 'click', () => {
+      quizMode = !quizMode;
+      quizBtn.setAttribute('aria-pressed', String(quizMode));
+      if (!quizMode && checkpointEl) checkpointEl.hidden = true;
+    });
+  }
+  function hidePopover() {
+    if (popoverEl) popoverEl.hidden = true;
+  }
+  function showPopover(trigger) {
+    const key = trigger?.dataset.term;
+    const entry = key && spec.glossary?.[key];
+    if (!entry || !popoverEl) return;
+    popoverEl.innerHTML = `<strong>${entry.title}</strong><p>${entry.body}</p>` +
+      (entry.section ? `<button type="button" class="fb-pop-jump">定位到 §${entry.sectionNumber ?? entry.section} ↗</button>` : '');
+    const jumpBtn = popoverEl.querySelector('.fb-pop-jump');
+    if (jumpBtn) {
+      jumpBtn.onclick = () => {
+        const targetSec = column.querySelector(`section[data-section="${entry.section}"]`);
+        if (targetSec) {
+          const relTop = targetSec.getBoundingClientRect().top - column.getBoundingClientRect().top;
+          column.scrollTo({ top: column.scrollTop + relTop - 16, behavior: 'auto' });
+        }
+        hidePopover();
+      };
+    }
+    popoverEl.hidden = false;
+    const r = trigger.getBoundingClientRect();
+    const pr = popoverEl.getBoundingClientRect();
+    const left = clamp(r.left, 10, Math.max(10, window.innerWidth - pr.width - 10));
+    const top = r.bottom + 8 + pr.height <= window.innerHeight - 10
+      ? r.bottom + 8
+      : Math.max(10, r.top - pr.height - 8);
+    popoverEl.style.left = `${left}px`;
+    popoverEl.style.top = `${top}px`;
+  }
+  on(column, 'pointerover', (e) => {
+    const sym = e.target.closest('[data-sym-state]');
+    if (sym && !sym.contains(e.relatedTarget) && e.pointerType === 'mouse') {
+      hoveredState = Number(sym.dataset.symState);
+      renderAt(time, { fromUser: false, skipScroll: true });
+    }
+  });
+  on(column, 'pointerout', (e) => {
+    const sym = e.target.closest('[data-sym-state]');
+    if (sym && !sym.contains(e.relatedTarget) && e.pointerType === 'mouse') {
+      if (hoveredState === Number(sym.dataset.symState)) {
+        hoveredState = -1;
+        renderAt(time, { fromUser: false, skipScroll: true });
+      }
+    }
+  });
+  on(column, 'click', (e) => {
+    const term = e.target.closest('[data-term]');
+    if (term) {
+      e.stopPropagation();
+      if (!popoverEl.hidden && popoverEl.dataset.for === term.dataset.term) hidePopover();
+      else { popoverEl.dataset.for = term.dataset.term; showPopover(term); }
+      return;
+    }
+    const symState = e.target.closest('[data-sym-state]');
+    if (symState) {
+      const idx = Number(symState.dataset.symState);
+      api.selectState(selectedState === idx ? -1 : idx);
+      return;
+    }
+    const symCell = e.target.closest('[data-sym-cell]');
+    if (symCell) {
+      const [i, j] = symCell.dataset.symCell.split(/[-,]/).map(Number);
+      api.demoAction(i + 1, j + 1);
+      return;
+    }
+    const symParam = e.target.closest('[data-sym-param]');
+    if (symParam) {
+      const ctrl = column.querySelector(`[data-param="${symParam.dataset.symParam}"]`);
+      if (ctrl) {
+        ctrl.scrollIntoView({ block: 'center', behavior: 'auto' });
+        ctrl.focus({ preventScroll: true });
+      }
+    }
+  });
+  on(document, 'click', (e) => {
+    if (popoverEl && !popoverEl.hidden && !e.target.closest('.fb-popover,[data-term]')) hidePopover();
+  });
+  on(window, 'keydown', (e) => {
+    if (e.key === 'Escape' && popoverEl && !popoverEl.hidden) hidePopover();
+  });
   on(followBtn, 'click', () => {
     followColumn = !followColumn;
     followBtn.setAttribute('aria-pressed', String(followColumn));

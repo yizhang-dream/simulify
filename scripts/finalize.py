@@ -200,6 +200,43 @@ def lint_coral(demo, entry, coral):
     return issues
 
 
+INTERACTIVE_ANCHORS = re.compile(
+    r"\bdata-(?:state|cell|param|step|jump-beat|mode|trap|predict|sym-state|sym-cell|sym-param|term)\b"
+)
+SECTION_MARKER = re.compile(r"\bdata-section\b|\bid\s*:\s*['\"]")
+DEFINITION_MARKER = re.compile(r"\bcb-definition\b")
+CHECKPOINT_MARKER = re.compile(r"\bcheckpoint\s*:\s*\{|\bdata-predict\b")
+BEAT_DURATION_CAPTION = re.compile(r"duration\s*:\s*(\d+(?:\.\d+)?)[\s\S]{0,600}?caption\s*:\s*['\"]([^'\"]+)['\"]")
+
+
+def inspect_pedagogy(coral):
+    sources, _, profile, _, _ = coral
+    joined = "\n".join(sources.values())
+    sections = len(SECTION_MARKER.findall(joined))
+    anchors = len(INTERACTIVE_ANCHORS.findall(joined))
+    definitions = len(DEFINITION_MARKER.findall(joined))
+    checkpoints = len(CHECKPOINT_MARKER.findall(joined))
+    warnings = []
+    if anchors == 0:
+        warnings.append("零交互锚点：正文未发现 data-state / data-cell / data-param / data-step 等联动控件")
+    max_cps = 0.0
+    if profile == "film-book":
+        for dur_s, cap in BEAT_DURATION_CAPTION.findall(joined):
+            dur = max(0.5, float(dur_s))
+            cps = len(cap) / dur
+            max_cps = max(max_cps, cps)
+            if cps > 12.0:
+                warnings.append(f"字幕过密（{cps:.1f} 字/秒 > 12）：{cap[:24]}…")
+    return {
+        "sections": sections,
+        "interactiveAnchors": anchors,
+        "definitions": definitions,
+        "checkpoints": checkpoints,
+        "maxCaptionCps": round(max_cps, 2) if profile == "film-book" else None,
+        "warnings": warnings,
+    }
+
+
 def process(cmd, *, payload=None, timeout=60):
     return subprocess.run(cmd, input=payload, capture_output=True, text=True,
                           encoding="utf-8", errors="replace", cwd=ROOT, timeout=timeout)
@@ -362,6 +399,7 @@ def main():
     receipt = None
     gates = []
     codes = []
+    pedagogy = None
     for name in GATES:
         if codes:
             gates.append({"name": name, "status": "skip", "ms": 0, "issues": []})
@@ -369,6 +407,7 @@ def main():
         start = time.monotonic()
         if name == "lint":
             issues = lint_coral(demo, entry, coral)
+            pedagogy = inspect_pedagogy(coral)
         elif name == "phys":
             # Browser-only stage factories are exercised by render. Pure exports run here.
             modules = [p for p, src in coral[0].items() if p != entry and PURE.search(source_code(src))]
@@ -384,6 +423,9 @@ def main():
         codes = sorted({item["code"] for item in issues})
         gates.append({"name": name, "status": "fail" if issues else "pass",
                       "ms": round(1000 * (time.monotonic() - start)), "issues": issues})
+        if name == "lint" and pedagogy is not None:
+            gates[-1]["pedagogy"] = pedagogy
+            gates[-1]["note"] = f"{pedagogy['sections']} 节 · {pedagogy['interactiveAnchors']} 锚点"
         if name == "phys":
             gates[-1]["models"] = [p.relative_to(demo).as_posix() for p in modules if p.relative_to(demo).as_posix() not in deferred]
             gates[-1]["browserModules"] = deferred

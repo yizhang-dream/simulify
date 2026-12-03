@@ -73,12 +73,13 @@ declare module "*/coral-book-4d.js" {
     carrier(geom: BufferGeometry, opts?: { parent?: Object3D; paint?: Material; width?: number; height?: number }): {
       mesh: Mesh; shadow: Mesh; update(position: Vector3, size: number, ground: number): void;
     };
-    bar(opts?: { parent?: Object3D; geom?: BufferGeometry; paint?: Material; x?: number; z?: number;
-      width?: number; gain?: number }): { mesh: Mesh; ghost: Mesh; update(value: number, baseline?: number, floor?: number): void };
+    bar(opts?: { parent?: Object3D; geom?: BufferGeometry; paint?: Material; outline?: LineBasicMaterial;
+      x?: number; z?: number; width?: number; gain?: number }): { mesh: Mesh; ghost: Mesh; update(value: number, baseline?: number, floor?: number): void };
     pick<T extends Object3D>(targets: T[], handlers?: { onHover?(object: T | null): void; onSelect?(object: T): void }): () => void;
     projectNotes(items: ProjectedNote[]): void;
     projectNote(pos: Point | null, text: string, alpha: number): void;
     view(name: string): void;
+    focusOn(point: Point, opts?: { blend?: number; zoom?: number | null; force?: boolean }): void;
     setCamera(pose?: CameraPose): void;
     getCamera(): { target: [number, number, number]; radius: number; phi: number; theta: number; zoom: number };
     stepCamera(now: number): boolean; render(): void; theme(dark: boolean): void; dispose(): void;
@@ -86,6 +87,7 @@ declare module "*/coral-book-4d.js" {
   export function createCoralBoard(host: HTMLElement, states: { id: number; x: number; z: number; hazard?: boolean }[],
     actions: number[][], handlers?: StateHandlers): {
     draw(frame: any, now: number, changed: boolean): boolean; view(name: string): void;
+    focusOn(point: Point, opts?: { blend?: number; zoom?: number | null; force?: boolean }): void;
     setCamera(pose?: CameraPose): void;
     getCamera(): { target: [number, number, number]; radius: number; phi: number; theta: number; zoom: number };
     stage: CoralStage;
@@ -112,9 +114,17 @@ declare module "*/coral-book-4d.js" {
     ghostLegend?: string;
     ghostLabel?: string;
     readout?: (frame: any) => string;
+    liveEquation?: (frame: any, ghost: boolean) => string;
+    presets?: Array<{ label: string; patch: Record<string, any>; ghost?: boolean; time?: number; active?: (snapshot: any) => boolean }>;
+    activeConditions?: (snapshot: any, baseline?: any) => Array<{ label: string; reset?: Record<string, any> }>;
+    divergenceStep?: (snapshot: any, baseline?: any) => number | null;
+    chart?: (snapshot: any, baseline: any, ghost: boolean) => {
+      series: Array<{ label: string; values: number[]; baseValues?: number[] | null; color?: string }>;
+    } | null;
+    glossary?: Record<string, { title: string; body: string; section?: string; sectionNumber?: string }>;
     tickLabels?: string[];
     chapters?: Array<{ title: string; href: string; active?: boolean }>;
-    bind?: (reader: HTMLElement, api: any) => { refresh?: (snapshot: any) => void; time?: (t: number) => void; state?: (index: number) => void } | void;
+    bind?: (reader: HTMLElement, api: any) => { refresh?: (snapshot: any, meta?: { ghost: boolean; baseline: any }) => void; time?: (t: number) => void; state?: (index: number) => void } | void;
   }): any;
 }
 
@@ -129,7 +139,7 @@ declare module "*/film-book.js" {
     action?: { from: number; action: number; u: number } | null;
     camera?: CameraPose | null;
     phaseLabel?: string;
-    overlay?: { formula?: string; caption?: string };
+    overlay?: { formula?: string; live?: string; caption?: string };
   }
 
   export interface FilmBeat {
@@ -138,6 +148,13 @@ declare module "*/film-book.js" {
     shortTitle?: string;
     title: string;
     duration: number;
+    checkpoint?: {
+      at?: number;
+      prompt: string;
+      options: string[];
+      answer: number;
+      explain: string;
+    };
     direct: (p: number, ctx: { beat: FilmBeat & { index: number; start: number; end: number }; time: number; totalDuration: number }) => FilmBeatDirectResult;
   }
 
@@ -174,6 +191,7 @@ declare module "*/film-book.js" {
     createStage: (host: HTMLElement, handlers: StateHandlers) => FilmStage;
     beats: FilmBeat[];
     sections: Array<{ id: string; number: string; title: string; html: string }>;
+    glossary?: Record<string, { title: string; body: string; section?: string; sectionNumber?: string }>;
     readout?: (frame: any, params: Record<string, any>) => string;
     bind?: (column: HTMLElement, api: FilmBookApi) => {
       state?: (index: number) => void;

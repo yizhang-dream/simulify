@@ -50,7 +50,10 @@ for (const u of [.16, .46, .73, .94]) {
   const f = evaluateStep(wind, model(), 0, { from: 0, action: 1, u }, -1, true);
   near(f.deckMass + f.airborne, 1);
   near(f.routes.reduce((sum, r) => sum + r.load, 0), f.airborne);
+  assert.ok(typeof f.equation === 'string' && f.equation.length > 0);
 }
+const trapFrame = evaluateStep(model({ ...DEFAULTS, ...PRESETS.trap }), model(), 3.9, null, 8, true);
+assert.ok(trapFrame.equation.includes('Δ'), `expected Ghost delta in equation, got: ${trapFrame.equation}`);
 const frontmatter = file => fs.readFileSync(path.join(ROOT, file), 'utf8').split(/^---\s*$/m)[1];
 assert.equal(frontmatter('SKILL.md'), frontmatter('skills/dimensify/SKILL.md'));
 for (const name of ['README.md', 'README.zh-CN.md', 'INSTALL.md', 'SKILL.md', 'skills/dimensify/SKILL.md',
@@ -191,7 +194,22 @@ try {
   expectGate('lint/coral-style', stageSource + '\nMeshStandardMaterial', stageFile, coralBookTarget);
   const remainingRuns = fs.readdirSync(finalizeDir).filter(n => n.startsWith('run-'));
   assert.ok(remainingRuns.length <= 3, `expected <= 3 run dirs, got ${remainingRuns.length}`);
-  console.log('[OK] FilmBook beat choreography, invEase step seeking, scaffold --mode filmbook and finalize pruning');
+
+  const pedOut = execFileSync(python, ['-B', '-c', `
+import json, pathlib, sys
+sys.path.insert(0, 'scripts')
+import finalize
+for target in ('examples/rl-ch1-book', 'examples/rl-ch1-filmbook'):
+    demo = pathlib.Path(target).resolve()
+    entry = demo / 'index.html'
+    cfg = finalize.Entry(entry.read_text(encoding='utf-8-sig'))
+    coral = finalize.coral_sources(demo, entry, cfg)
+    ped = finalize.inspect_pedagogy(coral)
+    assert ped['sections'] >= 4 and ped['interactiveAnchors'] >= 10, (target, ped)
+print('OK')
+`], { cwd: ROOT, encoding: 'utf8' });
+  assert.equal(pedOut.trim(), 'OK');
+  console.log('[OK] FilmBook beat choreography, invEase step seeking, scaffold --mode filmbook, pedagogy lint and finalize pruning');
 } finally {
   fs.rmSync(benchRoot, { recursive: true, force: true });
 }

@@ -60,6 +60,26 @@ export const filmBook = {
   intro: '从一个格子出发，六步以后会在哪里？按下播放，让右侧舞台用 56 秒把整章因果演透；也可以随时暂停，拖镜头、改滑块、点左侧任意表格亲手验证。',
   defaultSplit: 42,
   createStage: createFilmStage,
+  glossary: {
+    markov: {
+      title: '马尔可夫性（Markov Property）',
+      body: '下一步的条件分布只依赖当前状态 s 与动作 a，而与此前经过的历史路径无关。',
+      section: 'states',
+      sectionNumber: '1.1',
+    },
+    absorbing: {
+      title: '吸收态（Absorbing State）',
+      body: '一旦进入该状态，策略诱导的转移矩阵使其以概率 1 停留在自身（K₉₉ = 1），质量不再流出。',
+      section: 'states',
+      sectionNumber: '1.1',
+    },
+    closedClass: {
+      title: '闭合类（Closed Class）',
+      body: '状态集合内的任意转移都只回到集合内部，没有任何正概率路径可以离开该集合。',
+      section: 'policy',
+      sectionNumber: '1.3',
+    },
+  },
 
   // 7-beat continuous deterministic narrative film (total 56s)
   beats: [
@@ -88,7 +108,7 @@ export const filmBook = {
             zoom: mix(0.96, 1.04, orbit),
           },
           overlay: {
-            formula: p > 0.15 ? String.raw`\mathcal S=\{s_1,s_2,\ldots,s_9\},\quad S_0=s_1` : '',
+            formula: p > 0.15 ? String.raw`\mathcal S=\{\htmlData{sym-state=0}{s_1},\htmlData{sym-state=1}{s_2},\ldots,\htmlData{sym-state=8}{s_9}\},\quad S_0=\htmlData{sym-state=0}{s_1}` : '',
             caption,
           },
         };
@@ -158,6 +178,13 @@ export const filmBook = {
       shortTitle: '侧风分叉',
       title: '侧风随机性：一次动作，两个落点',
       duration: 9,
+      checkpoint: {
+        at: 0.22,
+        prompt: '若从 s1 向右且风力 w = 0.35，半空分裂后两个落点的概率份额分别是多少？',
+        options: ['s2: 0.50, s5: 0.50', 's2: 0.65, s5: 0.35', 's2: 1.00, s5: 0.00'],
+        answer: 1,
+        explain: '正向落点 s2 保留 1−w = 0.65，侧风把 w = 0.35 偏转至右下方 s5。',
+      },
       direct(p) {
         // First glide w from 0 -> 0.35 while lifting camera, then fly the wind fork with Ghost baseline
         const w = Number((0.35 * ramp(p, 0.04, 0.26)).toFixed(2));
@@ -175,7 +202,8 @@ export const filmBook = {
             zoom: mix(1.2, 1.15, camLift),
           },
           overlay: {
-            formula: String.raw`p(s_2\mid s_1,a_2)=1-w,\quad p(s_5\mid s_1,a_2)=w`,
+            formula: String.raw`p(\htmlData{sym-state=1}{s_2}\mid \htmlData{sym-state=0}{s_1},a_2)=1-w,\quad p(\htmlData{sym-state=4}{s_5}\mid \htmlData{sym-state=0}{s_1},a_2)=w`,
+            live: `w = ${w.toFixed(2)}  →  s2: ${(1 - w).toFixed(2)} ｜ s5: ${w.toFixed(2)}`,
             caption: p < 0.24
               ? `把环境风力 w 推到 ${w.toFixed(2)}——同一动作向右将产生随机偏转`
               : '起飞时质量合一，半空被侧风劈开：0.65 落 s2，0.35 偏入 s5',
@@ -208,7 +236,8 @@ export const filmBook = {
             zoom: mix(1.15, 1.02, settleCam),
           },
           overlay: {
-            formula: String.raw`\pi(a_2\mid s_1)=${pRight.toFixed(2)},\quad \pi(a_3\mid s_1)=${(1 - pRight).toFixed(2)}`,
+            formula: String.raw`\pi(a_2\mid \htmlData{sym-state=0}{s_1})=${pRight.toFixed(2)},\quad \pi(a_3\mid \htmlData{sym-state=0}{s_1})=${(1 - pRight).toFixed(2)}`,
+            live: `s1 分流：s2 ← ${pRight.toFixed(2)} ｜ s4 ← ${(1 - pRight).toFixed(2)}`,
             caption: '环境无风时，策略权重 p 决定起点质量如何分流到 s2 与 s4（鬼影为 p=0.50 基线）',
           },
         };
@@ -220,6 +249,13 @@ export const filmBook = {
       shortTitle: '循环陷阱',
       title: '闭类陷阱：一行策略改动困死全局',
       duration: 8,
+      checkpoint: {
+        at: 0.18,
+        prompt: '把 s5 的动作从向下改为向上（无风 w = 0），6 步后到达目标 s9 的概率是多少？',
+        options: ['0.00（困死在 {s2, s5}）', '0.50（一半从 s4 绕行）', '1.00（只是多绕几步）'],
+        answer: 0,
+        explain: 's4 也会先进入 s5，而 {s2, s5} 构成无出口的闭合类，所有质量永远在两格间往返。',
+      },
       direct(p) {
         // Play steps k=2 -> k=4 under trapCycle with baseline Ghost reaching s9
         const modelT = mix(2.0, 4.15, ramp(p, 0.08, 0.92));
@@ -281,7 +317,7 @@ export const filmBook = {
           <p>将智能体在时刻 \(k\) 所处的位置记为随机变量 \(S_k\)，某次观测的具体格子记为 \(s_i\)。从左到右、从上到下给九个格子编号；即使两个位置可以选择相同的动作，它们仍是两个状态。</p>
           <aside class="cb-definition"><strong>定义 1.1　状态空间</strong>
           <p>状态空间是环境所允许的状态取值的集合。本例的位置足以决定给定动作的下一步分布；只用位置作为状态，隐含了环境规则不随历史改变的假设。</p>
-          \[\mathcal S=\{s_1,s_2,\ldots,s_9\},\qquad S_0=s_1.\]</aside>
+          \[\mathcal S=\{\htmlData{sym-state=0}{s_1},\htmlData{sym-state=1}{s_2},\ldots,\htmlData{sym-state=8}{s_9}\},\qquad S_0=\htmlData{sym-state=0}{s_1}.\]</aside>
           <p class="cb-chips">${stateChips}</p><output data-state-mass hidden></output>
           <p>柱高表示格子中的概率质量。初始时全部质量在 \(s_1\)，旗标标记目标 \(s_9\)，深色格 \(s_6,s_7\) 是禁区。悬停或点选上方状态即可在图中定位。</p>
         `),
@@ -289,7 +325,7 @@ export const filmBook = {
           <h3>禁区如何改变一次转移？</h3>
           <p>切换禁区语义 ${modes}。在可进入模式中，从 \(s_5\) 向右会进入 \(s_6\)。进入禁区可以在奖励函数中受罚，负奖励本身并不删除这条转移。本实验只传播概率，不为惩罚指定数值。</p>
           <p>墙体模式把进入禁区的尝试重定向到出发格。为了让两张表逐行可比，仍保留九个状态，并把墙格自身的五种动作记为自环。从指定起点出发，墙格的概率始终为零。</p>
-          <p>更一般地，令 \(H_k=(S_0,A_0,\ldots,S_k)\) 为到当前为止的历史。位置满足马尔可夫性，意味着 \(\Pr(S_{k+1}=s'\mid H_k,A_k=a)=p(s'\mid S_k,a)\)。如果风向会延续而当前格子不足以推断风向，就需要把风向也纳入状态。</p>
+          <p>更一般地，令 \(H_k=(S_0,A_0,\ldots,S_k)\) 为到当前为止的历史。位置满足<button type="button" class="fb-term" data-term="markov">马尔可夫性</button>，意味着 \(\Pr(S_{k+1}=s'\mid H_k,A_k=a)=p(s'\mid S_k,a)\)。如果风向会延续而当前格子不足以推断风向，就需要把风向也纳入状态。</p>
         `),
       ].join(''),
     },
@@ -333,7 +369,7 @@ export const filmBook = {
         `),
         beatBlock('trap-cycle', '幕 06 · 00:40–00:48', String.raw`
           <h3>轨迹何时被困住？</h3>
-          <p>无风的基线策略让 \(s_2,s_4\) 的质量在第二步汇入 \(s_5\)，随后沿 \(s_5\to s_8\to s_9\) 到达目标。只要把 \(s_5\) 的动作改成向上，就得到闭合的二周期类 \(\{s_2,s_5\}\)。从该类出发的质量永远留在其中。</p>
+          <p>无风的基线策略让 \(s_2,s_4\) 的质量在第二步汇入 \(s_5\)，随后沿 \(s_5\to s_8\to s_9\) 到达目标。只要把 \(s_5\) 的动作改成向上，就得到<button type="button" class="fb-term" data-term="closedClass">闭合的二周期类</button> \(\{s_2,s_5\}\)。从该类出发的质量永远留在其中。</p>
           <p>${trap} 将当前策略与默认无风策略在同一时刻叠加对照。无风时所有起点分支都会被困住；有风时必须重新检查哪些质量进入闭类。</p>
         `),
       ].join(''),

@@ -110,9 +110,9 @@ export function createCoralStage(host, options = {}) {
   orbit.target.copy(home); orbit.enableDamping = true; orbit.enablePan = false;
   orbit.minZoom = .62; orbit.maxZoom = 2.8; orbit.maxPolarAngle = Math.PI / 2;
   orbit.update();
-  let moved = true, cameraMove = null, orbiting = false;
+  let moved = true, cameraMove = null, orbiting = false, userControlled = false;
   orbit.addEventListener('change', () => { moved = true; notifyWake(); });
-  orbit.addEventListener('start', () => { cameraMove = null; orbiting = true; onOrbitStart?.(); notifyWake(); });
+  orbit.addEventListener('start', () => { cameraMove = null; orbiting = true; userControlled = true; onOrbitStart?.(); notifyWake(); });
   orbit.addEventListener('end', () => { orbiting = false; notifyWake(); });
   canvas.addEventListener('wheel', () => notifyWake(), { passive: true, signal: stageAbort.signal });
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); }, { signal: stageAbort.signal });
@@ -171,6 +171,7 @@ export function createCoralStage(host, options = {}) {
     }
     orbit.update();
     orbit.enableDamping = prevDamping;
+    if (pose.resetUser) userControlled = false;
     moved = true;
     notifyWake();
   }
@@ -184,6 +185,28 @@ export function createCoralStage(host, options = {}) {
       zoom: camera.zoom,
     };
   }
+  function focusOn(point, { blend = 0.42, zoom = null, force = false } = {}) {
+    if (!force && userControlled) return;
+    const targetPt = point.isVector3 ? point.clone() : vec(...point);
+    const toTarget = home.clone().lerp(targetPt, clamp(blend, 0, 1));
+    const pose = camera.position.clone(), damping = orbit.enableDamping;
+    orbit.enableDamping = false;
+    orbit.update();
+    orbit.enableDamping = damping;
+    camera.position.copy(pose);
+    const fromTarget = orbit.target.clone();
+    const current = sphere.setFromVector3(camera.position.clone().sub(fromTarget)).clone();
+    cameraMove = {
+      start: performance.now(), duration: prefersReducedMotion() ? 0 : 420,
+      current, fromTarget, toTarget,
+      radius: current.radius,
+      phi: current.phi, theta: 0,
+      zoom: camera.zoom,
+      targetZoom: Number.isFinite(zoom) ? clamp(zoom, orbit.minZoom, orbit.maxZoom) : camera.zoom,
+      reset: Number.isFinite(zoom),
+    };
+    notifyWake();
+  }
   function view(name) {
     // Drain orbit inertia before interpolating, preserving the current visible pose.
     const pose = camera.position.clone(), damping = orbit.enableDamping;
@@ -191,6 +214,7 @@ export function createCoralStage(host, options = {}) {
     orbit.update();
     orbit.enableDamping = damping;
     camera.position.copy(pose);
+    if (name === '复位') userControlled = false;
     const fromTarget = orbit.target.clone();
     const current = sphere.setFromVector3(camera.position.clone().sub(fromTarget)).clone();
     const dest = new THREE.Spherical().setFromVector3(homeOffset);
@@ -202,7 +226,7 @@ export function createCoralStage(host, options = {}) {
       current, fromTarget, toTarget: home.clone(),
       radius: name === '复位' ? dest.radius : current.radius,
       phi: dest.phi, theta: Math.atan2(Math.sin(delta), Math.cos(delta)),
-      zoom: camera.zoom, reset: name === '复位',
+      zoom: camera.zoom, targetZoom: 1, reset: name === '复位',
     };
     notifyWake();
   }
@@ -235,7 +259,7 @@ export function createCoralStage(host, options = {}) {
       orbit.target.lerpVectors(m.fromTarget, m.toTarget, f);
       sphere.set(mix(m.current.radius, m.radius, f), mix(m.current.phi, m.phi, f), m.current.theta + f * m.theta);
       camera.position.setFromSpherical(sphere).add(orbit.target);
-      if (m.reset) { camera.zoom = mix(m.zoom, 1, f); camera.updateProjectionMatrix(); }
+      if (m.reset) { camera.zoom = mix(m.zoom, m.targetZoom ?? 1, f); camera.updateProjectionMatrix(); }
       if (u === 1) cameraMove = null;
       moved = true;
     }
@@ -358,8 +382,8 @@ export function createCoralStage(host, options = {}) {
     return { mesh, shadow, update };
   }
   function bar({ parent = scene, geom = new THREE.BoxGeometry(), paint = material('paper'),
-    x = 0, z = 0, width = .84, gain = 1.72 } = {}) {
-    const mesh = solid(parent, geom, paint), ghost = solid(parent, geom, ghostFill, ghostEdge);
+    outline = line, x = 0, z = 0, width = .84, gain = 1.72 } = {}) {
+    const mesh = solid(parent, geom, paint, outline), ghost = solid(parent, geom, ghostFill, ghostEdge);
     function update(value, baseline = 0, floor = 0) {
       for (const [body, amount, breadth] of [[mesh, value, width], [ghost, baseline, width * 1.24]]) {
         body.visible = amount > .0001;
@@ -445,7 +469,7 @@ export function createCoralStage(host, options = {}) {
   return {
     scene, camera, renderer, canvas, orbit, dpr, line, ghostFill, ghostEdge, grid,
     material, arc, carrier, bar, pick, projectNotes,
-    solid, dropShadow, view, setCamera, getCamera, stepCamera, projectNote, render, theme, dispose,
+    solid, dropShadow, view, focusOn, setCamera, getCamera, stepCamera, projectNote, render, theme, dispose,
     onNeedFrame: onNeedFrameSubscribe,
     get cameraMoving() { return cameraMove !== null; },
     get active() { return cameraMove !== null || orbiting || moved; },
@@ -533,7 +557,7 @@ export function createCoralBoard(host, states, actions, { onHoverState, onSelect
     const group = new THREE.Group(); group.position.set(s.x, 0, s.z); scene.add(group);
     const material = stage.material(s.hazard ? 'hazard' : 'paper');
     const tile = solid(group, box, material, line.clone());
-    const bar = stage.bar({ parent: group, geom: box, paint: block, x: .12, z: -.26 });
+    const bar = stage.bar({ parent: group, geom: box, paint: stage.material('paper'), outline: line.clone(), x: .12, z: -.26 });
     tile.userData.state = bar.mesh.userData.state = i;
     const label = tileLabel(String(s.id), s.hazard, renderer.capabilities.getMaxAnisotropy());
     group.add(label);
@@ -577,10 +601,20 @@ export function createCoralBoard(host, states, actions, { onHoverState, onSelect
     const item = { curve, lengths, totalLength, arc, carrier, frame };
     routes.set(edge.key, item); return item;
   }
-  const position = vec(0,0,0);
+  const position = vec(0,0,0), focusWorld = vec(0,0,0), otherWorld = vec(0,0,0);
+  const focusNdc = vec(0,0,0), otherNdc = vec(0,0,0), camForward = vec(0,0,0);
   function draw(data, now, changed) {
     const camMoved = stage.stepCamera(now);
     if (!camMoved && !changed) return false;
+    const index = data.tiles.findIndex(v => v.focus > .5);
+    let hasFocus = false;
+    if (index >= 0) {
+      hasFocus = true;
+      const fs = states[index], fv = data.tiles[index];
+      focusWorld.set(fs.x + .12, .30 + fv.dip + 1.15 * fv.lift + .86 * fv.mass, fs.z - .26);
+      focusNdc.copy(focusWorld).project(stage.camera);
+      stage.camera.getWorldDirection(camForward);
+    }
     tiles.forEach(({ group, tile, bar, label, ring, markers }, i) => {
       const v = data.tiles[i], h = .46 + 1.15 * v.lift, top = h - .16;
       group.position.y = v.dip;
@@ -590,6 +624,19 @@ export function createCoralBoard(host, states, actions, { onHoverState, onSelect
       for (const marker of markers) marker.material.opacity = v.alpha;
       label.position.set(-.42, top + .012, .60); label.material.opacity = v.alpha;
       bar.update(v.mass, v.base, top);
+      let barAlpha = v.alpha;
+      if (hasFocus && i !== index && v.mass > 0.25) {
+        otherWorld.set(states[i].x + .12, top + .86 * v.mass, states[i].z - .26);
+        const closer = otherWorld.clone().sub(focusWorld).dot(camForward) < -0.15;
+        if (closer) {
+          otherNdc.copy(otherWorld).project(stage.camera);
+          if (Math.hypot(otherNdc.x - focusNdc.x, otherNdc.y - focusNdc.y) < 0.26) {
+            barAlpha = Math.min(barAlpha, 0.34);
+          }
+        }
+      }
+      bar.mesh.material.uniforms.alpha.value = barAlpha;
+      bar.mesh.children[0].material.opacity = barAlpha;
       ring.position.set(.12,top+.022,-.26); ring.scale.setScalar(1.28 + v.ring * .69);
       ring.material.opacity = Math.max(v.focus, v.ring);
       ring.visible = ring.material.opacity > .001;
@@ -617,11 +664,15 @@ export function createCoralBoard(host, states, actions, { onHoverState, onSelect
     stage.render();
     const tile = states[data.end];
     const notes = [];
-    const index = data.tiles.findIndex(v => v.focus > .5);
     if (index >= 0) {
       const s = states[index], v = data.tiles[index];
-      notes.push({ pos: [s.x+.12, .59+v.dip+1.15*v.lift+1.72*v.mass, s.z-.26],
-        text: 's' + s.id + ' · 柱中概率 ' + String(Number(v.mass.toPrecision(15))) });
+      const fmt = n => String(Number(n.toPrecision(6)));
+      const diff = v.mass - v.base;
+      const sign = diff > 1e-9 ? '+' : diff < -1e-9 ? '−' : '';
+      const text = data.ghostActive
+        ? 's' + s.id + ' · ' + fmt(v.mass) + '（基线 ' + fmt(v.base) + '，Δ ' + sign + fmt(Math.abs(diff)) + '）'
+        : 's' + s.id + ' · 柱中概率 ' + String(Number(v.mass.toPrecision(15)));
+      notes.push({ pos: [s.x+.12, .59+v.dip+1.15*v.lift+1.72*v.mass, s.z-.26], text });
     }
     notes.push({ pos: [tile.x+.12, .88 + 1.72*data.tiles[data.end].mass + 1.15*data.tiles[data.end].lift, tile.z-.26],
       text: data.note, alpha: data.noteAlpha });
@@ -629,12 +680,15 @@ export function createCoralBoard(host, states, actions, { onHoverState, onSelect
     return true;
   }
   return {
-    draw, view: stage.view, setCamera: stage.setCamera, getCamera: stage.getCamera, stage,
+    draw, view: stage.view, focusOn: stage.focusOn, setCamera: stage.setCamera, getCamera: stage.getCamera, stage,
     get cameraMoving() { return stage.cameraMoving; },
     get active() { return stage.active; },
     theme(dark) {
       stage.theme(dark);
-      for (const { tile } of tiles) tile.children[0].material.color.copy(line.color);
+      for (const { tile, bar } of tiles) {
+        tile.children[0].material.color.copy(line.color);
+        bar.mesh.children[0].material.color.copy(line.color);
+      }
     },
     dispose: stage.dispose,
   };
@@ -654,7 +708,11 @@ async function typeset(element) {
     for (const m of node.data.matchAll(/\\\(([\s\S]*?)\\\)|\\\[([\s\S]*?)\\\]/g)) {
       fragment.append(node.data.slice(last,m.index));
       const displayMode = m[2] !== undefined, span = document.createElement('span');
-      katex.render(m[1] ?? m[2],span,{displayMode,throwOnError:true,output:'htmlAndMathml'});
+      katex.render(m[1] ?? m[2], span, {
+        displayMode, throwOnError: true, output: 'htmlAndMathml',
+        trust: ctx => ctx.command === '\\htmlClass' || ctx.command === '\\htmlData',
+        strict: 'ignore',
+      });
       fragment.append(span); last = m.index + m[0].length;
     }
     fragment.append(node.data.slice(last)); node.replaceWith(fragment);
@@ -707,16 +765,22 @@ export function mountCoralBook(root, spec) {
         <h2>${s.title}</h2>${s.html}</section>`).join('')}</div></article>
     <aside class="cb-stage" aria-label="交互立体图版"><header class="cb-stagehead"><div>
     <div class="cb-kicker cb-figure"></div><h2></h2></div><strong class="cb-phase"></strong></header>
+    <div class="cb-conditions" hidden></div>
     <div class="cb-viewport"><div class="cb-cameras" aria-label="相机视角"></div>
     <div class="cb-guide"></div></div>
+    <output class="cb-formula-live" hidden></output>
+    <div class="cb-chart-panel" hidden></div>
     <div class="cb-legend">${legendItems.map(item => `<span><i class="cb-key ${item.key}"></i>${item.label}</span>`).join('')}
     <span class="cb-ghost-key" hidden><i class="cb-key ghost"></i>${ghostLegend}</span>
     <output class="cb-mass"></output></div>
     <div class="cb-transport"><div class="cb-trackhead"><strong>连续时间轴</strong><output class="cb-time"></output></div>
-    <input class="cb-timebar" type="range" min="0" step=".001" aria-label="连续时间"><div class="cb-ticks"></div>
+    <div class="cb-trackwrap"><input class="cb-timebar" type="range" min="0" step=".001" aria-label="连续时间"><span class="cb-diverge-dot" hidden title="首次与基线分叉时刻"></span></div><div class="cb-ticks"></div>
     <div class="cb-buttons"><button class="cb-play"></button><button class="cb-replay">↺ 重播</button>
     <select class="cb-speed" aria-label="播放速度"><option value=".5">0.5×</option><option selected value="1">1×</option><option value="2">2×</option></select>
-    <label class="cb-ghost"><input type="checkbox">${ghostLabel}</label></div></div></aside></div>`;
+    ${spec.chart ? '<button type="button" class="cb-chart-toggle" aria-pressed="false">曲线</button>' : ''}
+    <button type="button" class="cb-pin-base" aria-pressed="false" hidden title="将当前参数钉为鬼影对照基线">钉为基线</button>
+    <label class="cb-ghost"><input type="checkbox">${ghostLabel}</label></div></div></aside></div>
+    <div class="cb-popover" role="tooltip" hidden></div>`;
   const $ = q => root.querySelector(q);
   $('.cb-cover h1').textContent = spec.title;
   let hoveredState = -1, selectedState = -1;
@@ -724,9 +788,22 @@ export function mountCoralBook(root, spec) {
     onHoverState(index) { hoveredState = index; syncSelection(); },
     onSelectState(index) { selectedState = index; syncSelection(); },
   });
+  const urlSearch = new URLSearchParams(window.location.search);
+  try {
+    const rawParams = urlSearch.get('params');
+    const savedParams = !rawParams ? sessionStorage.getItem('dimensify:params') : rawParams;
+    if (savedParams && stage.setParams) {
+      const parsed = JSON.parse(savedParams);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) stage.setParams(parsed);
+    }
+  } catch {}
   const readerSections = [...reader.querySelectorAll('section[data-section]')];
   const follow = $('.cb-follow input'), timeline = $('.cb-timebar'), ghostBox = $('.cb-ghost input');
   const playButton = $('.cb-play'), phaseEl = $('.cb-phase'), massEl = $('.cb-mass'), timeEl = $('.cb-time');
+  const conditionsEl = $('.cb-conditions'), formulaLiveEl = $('.cb-formula-live'), chartPanelEl = $('.cb-chart-panel');
+  const chartToggleBtn = $('.cb-chart-toggle'), pinBaseBtn = $('.cb-pin-base'), divergeDotEl = $('.cb-diverge-dot');
+  const popoverEl = $('.cb-popover');
+  if (stage.pinBaseline && pinBaseBtn) pinBaseBtn.hidden = false;
   timeline.max = stage.duration;
   const stepDuration = stage.stepDuration ?? Math.min(1, stage.duration);
   const typesetDone = typeset(reader);
@@ -739,9 +816,14 @@ export function mountCoralBook(root, spec) {
   let time = 0, action = null, playing = false, speed = 1, stopAt = stage.duration;
   let previous = null, lastTime = performance.now(), transition = null, seek = null, dirty = true;
   let active = -1, deferred = false, pointerDown = false, manualAction = false, frameId = 0;
-  let binding, disposed = false, ghost = false, dark = false, activeView = '等轴';
+  let binding, disposed = false, ghost = false, dark = false, activeView = '等轴', chartOpen = false;
   const chapterSelect = $('.cb-chapters');
-  if (chapterSelect) on(chapterSelect, 'change', () => { if (chapterSelect.value) window.location.href = chapterSelect.value; });
+  if (chapterSelect) on(chapterSelect, 'change', () => {
+    try {
+      if (stage.getParams) sessionStorage.setItem('dimensify:params', JSON.stringify(stage.getParams()));
+    } catch {}
+    if (chapterSelect.value) window.location.href = chapterSelect.value;
+  });
   const nav = spec.sections.map((s,i) => button($('nav'),'§'+s.number,() => {
     manualAction = false;
     const relativeTop = readerSections[i].getBoundingClientRect().top - reader.getBoundingClientRect().top;
@@ -778,8 +860,131 @@ export function mountCoralBook(root, spec) {
     const index = hoveredState >= 0 ? hoveredState : selectedState;
     stage.select?.(index);
     binding?.state?.(index);
+    for (const el of reader.querySelectorAll('[data-sym-state]')) {
+      el.classList.toggle('is-linked', Number(el.dataset.symState) === index);
+    }
     dirty = true;
     schedule();
+  }
+  function updateDivergeDot() {
+    if (!divergeDotEl) return;
+    const step = ghost ? (spec.divergenceStep?.(stage.snapshot, stage.baselineSnapshot) ?? stage.divergenceStep?.()) : null;
+    if (Number.isFinite(step) && step >= 0 && step <= stage.duration) {
+      divergeDotEl.hidden = false;
+      divergeDotEl.style.left = (100 * step / stage.duration) + '%';
+      divergeDotEl.title = '首次与基线分叉：k = ' + step;
+    } else {
+      divergeDotEl.hidden = true;
+    }
+  }
+  function renderConditions() {
+    if (!conditionsEl) return;
+    const presets = spec.presets ?? [];
+    const conds = spec.activeConditions?.(stage.snapshot, stage.baselineSnapshot) ?? [];
+    const customBase = Boolean(stage.isCustomBaseline);
+    if (!presets.length && !conds.length && !customBase) {
+      conditionsEl.hidden = true;
+      return;
+    }
+    conditionsEl.hidden = false;
+    conditionsEl.replaceChildren();
+    if (presets.length) {
+      const group = document.createElement('div');
+      group.className = 'cb-preset-group';
+      for (const p of presets) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cb-preset-btn';
+        b.textContent = p.label;
+        b.setAttribute('aria-pressed', String(Boolean(p.active?.(stage.snapshot))));
+        on(b, 'click', () => {
+          api.setParams(p.patch);
+          if (p.ghost !== undefined) setGhost(p.ghost);
+          if (Number.isFinite(p.time)) travel(p.time, false);
+        });
+        group.append(b);
+      }
+      conditionsEl.append(group);
+    }
+    if (conds.length || customBase) {
+      const chips = document.createElement('div');
+      chips.className = 'cb-cond-chips';
+      for (const c of conds) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cb-cond-chip';
+        b.title = '点击还原此条件';
+        b.textContent = c.label + ' ×';
+        on(b, 'click', () => { if (c.reset) api.setParams(c.reset); });
+        chips.append(b);
+      }
+      if (customBase) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cb-cond-chip is-base';
+        b.textContent = '已钉基线 ×';
+        on(b, 'click', () => api.resetBaseline());
+        chips.append(b);
+      }
+      if (conds.length > 1) {
+        const r = document.createElement('button');
+        r.type = 'button';
+        r.className = 'cb-cond-reset';
+        r.textContent = '↺ 全部复位';
+        on(r, 'click', () => {
+          const def = presets[0]?.patch;
+          if (def) api.setParams(def);
+          setGhost(false);
+        });
+        chips.append(r);
+      }
+      conditionsEl.append(chips);
+    }
+  }
+  function renderChart() {
+    if (!chartPanelEl || !spec.chart) return;
+    if (!chartOpen) {
+      chartPanelEl.hidden = true;
+      return;
+    }
+    const data = spec.chart(stage.snapshot, stage.baselineSnapshot, ghost);
+    if (!data?.series?.length) {
+      chartPanelEl.hidden = true;
+      return;
+    }
+    chartPanelEl.hidden = false;
+    const W = 360, H = 68, padL = 8, padR = 8, padT = 10, padB = 14;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const n = Math.max(2, data.series[0].values.length);
+    const xAt = i => padL + (i / (n - 1)) * plotW;
+    const yAt = v => padT + (1 - clamp(v, 0, 1)) * plotH;
+    const colors = ['var(--stripe)', 'var(--ink)', 'var(--muted)'];
+    const paths = data.series.map((s, idx) => {
+      const col = s.color ?? colors[idx % colors.length];
+      const pts = s.values.map((v, i) => `${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(' ');
+      const basePts = ghost && s.baseValues
+        ? `<polyline class="cb-chart-base" fill="none" stroke="${col}" stroke-width="1.4" stroke-dasharray="3 3" points="${s.baseValues.map((v, i) => `${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(' ')}" />`
+        : '';
+      return `${basePts}<polyline fill="none" stroke="${col}" stroke-width="2" points="${pts}" />`;
+    }).join('');
+    const legendHtml = data.series.map((s, idx) => {
+      const col = s.color ?? colors[idx % colors.length];
+      return `<span><i style="background:${col}"></i>${s.label}</span>`;
+    }).join('');
+    const headX = xAt((time / stage.duration) * (n - 1));
+    chartPanelEl.innerHTML = `<div class="cb-chart-legend">${legendHtml}</div>
+      <svg class="cb-chart-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="演化曲线">
+        <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="var(--rule)" stroke-width="1" />
+        ${paths}
+        <line class="cb-chart-head" x1="${headX.toFixed(1)}" y1="${padT - 2}" x2="${headX.toFixed(1)}" y2="${padT + plotH + 2}" stroke="var(--accent)" stroke-width="1.5" />
+      </svg>`;
+  }
+  function updateChartHead() {
+    const head = chartPanelEl?.querySelector('.cb-chart-head');
+    if (!head || !chartOpen) return;
+    const x = (8 + (time / stage.duration) * 344).toFixed(1);
+    head.setAttribute('x1', x);
+    head.setAttribute('x2', x);
   }
   function clearSelection() {
     hoveredState = selectedState = -1;
@@ -813,6 +1018,9 @@ export function mountCoralBook(root, spec) {
   }
   function setGhost(value) {
     dirty = true; ghost = ghostBox.checked = Boolean(value); $('.cb-ghost-key').hidden = !ghost;
+    binding?.refresh?.(stage.snapshot, { ghost, baseline: stage.baselineSnapshot });
+    updateDivergeDot();
+    renderChart();
     schedule();
   }
   function setTheme(value) {
@@ -892,6 +1100,119 @@ export function mountCoralBook(root, spec) {
   });
   on($('.cb-speed'),'change',e => { speed = Number(e.target.value); });
   on(ghostBox,'change',() => setGhost(ghostBox.checked));
+  if (chartToggleBtn) {
+    on(chartToggleBtn, 'click', () => {
+      chartOpen = !chartOpen;
+      chartToggleBtn.setAttribute('aria-pressed', String(chartOpen));
+      renderChart();
+    });
+  }
+  if (chartPanelEl) {
+    let chartScrub = false;
+    const seekFromChart = e => {
+      const svg = chartPanelEl.querySelector('svg');
+      if (!svg) return;
+      const rect = svg.getBoundingClientRect();
+      const u = clamp((e.clientX - rect.left) / Math.max(1, rect.width), 0, 1);
+      setTime(u * stage.duration);
+    };
+    on(chartPanelEl, 'pointerdown', e => {
+      if (e.target.closest('svg')) { chartScrub = true; seekFromChart(e); }
+    });
+    on(window, 'pointermove', e => { if (chartScrub) seekFromChart(e); });
+    on(window, 'pointerup', () => { chartScrub = false; });
+  }
+  if (pinBaseBtn) {
+    on(pinBaseBtn, 'click', () => {
+      if (stage.isCustomBaseline) api.resetBaseline();
+      else api.pinBaseline();
+    });
+  }
+  function hidePopover() {
+    if (popoverEl) popoverEl.hidden = true;
+  }
+  function showPopover(trigger) {
+    const key = trigger?.dataset.term;
+    const entry = key && spec.glossary?.[key];
+    if (!entry || !popoverEl) return;
+    popoverEl.innerHTML = `<strong>${entry.title}</strong><p>${entry.body}</p>` +
+      (entry.section ? `<button type="button" class="cb-pop-jump">定位到 §${entry.sectionNumber ?? entry.section} ↗</button>` : '');
+    const jumpBtn = popoverEl.querySelector('.cb-pop-jump');
+    if (jumpBtn) {
+      jumpBtn.onclick = () => {
+        const targetSec = reader.querySelector(`section[data-section="${entry.section}"]`);
+        if (targetSec) {
+          const relTop = targetSec.getBoundingClientRect().top - reader.getBoundingClientRect().top;
+          reader.scrollTo({ top: reader.scrollTop + relTop - 16, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+        }
+        hidePopover();
+      };
+    }
+    popoverEl.hidden = false;
+    const r = trigger.getBoundingClientRect();
+    const pr = popoverEl.getBoundingClientRect();
+    const left = clamp(r.left, 10, Math.max(10, window.innerWidth - pr.width - 10));
+    const top = r.bottom + 8 + pr.height <= window.innerHeight - 10
+      ? r.bottom + 8
+      : Math.max(10, r.top - pr.height - 8);
+    popoverEl.style.left = left + 'px';
+    popoverEl.style.top = top + 'px';
+  }
+  on(reader, 'pointerover', e => {
+    const sym = e.target.closest('[data-sym-state]');
+    if (sym && !sym.contains(e.relatedTarget) && e.pointerType === 'mouse') {
+      hoveredState = Number(sym.dataset.symState);
+      syncSelection();
+    }
+  });
+  on(reader, 'pointerout', e => {
+    const sym = e.target.closest('[data-sym-state]');
+    if (sym && !sym.contains(e.relatedTarget) && e.pointerType === 'mouse') {
+      if (hoveredState === Number(sym.dataset.symState)) {
+        hoveredState = -1;
+        syncSelection();
+      }
+    }
+  });
+  on(reader, 'click', e => {
+    const term = e.target.closest('[data-term]');
+    if (term) {
+      e.stopPropagation();
+      if (!popoverEl.hidden && popoverEl.dataset.for === term.dataset.term) hidePopover();
+      else { popoverEl.dataset.for = term.dataset.term; showPopover(term); }
+      return;
+    }
+    const symState = e.target.closest('[data-sym-state]');
+    if (symState) {
+      const idx = Number(symState.dataset.symState);
+      selectedState = selectedState === idx ? -1 : idx;
+      syncSelection();
+      return;
+    }
+    const symCell = e.target.closest('[data-sym-cell]');
+    if (symCell) {
+      const [i, j] = symCell.dataset.symCell.split(/[-,]/).map(Number);
+      demoAction(i + 1, j + 1);
+      return;
+    }
+    const symParam = e.target.closest('[data-sym-param]');
+    if (symParam) {
+      const ctrl = reader.querySelector(`[data-param="${symParam.dataset.symParam}"]`);
+      if (ctrl) {
+        ctrl.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+        ctrl.focus({ preventScroll: true });
+        ctrl.classList.remove('cb-pulse');
+        void ctrl.offsetWidth;
+        ctrl.classList.add('cb-pulse');
+      }
+    }
+  });
+  on(document, 'click', e => {
+    if (popoverEl && !popoverEl.hidden && !e.target.closest('.cb-popover,[data-term]')) hidePopover();
+  });
+  on(window, 'keydown', e => {
+    if (e.key === 'Escape' && popoverEl && !popoverEl.hidden) hidePopover();
+  });
   on(window,'keydown',e => {
     if (e.target.closest('input,button,select,textarea,[contenteditable=true]')) return;
     if (e.code === 'Space' && !e.repeat) { e.preventDefault(); toggle(); }
@@ -904,9 +1225,29 @@ export function mountCoralBook(root, spec) {
     demoAction, setTime, setGhost, setTheme,
     play: () => setPlaying(true), pause: () => setPlaying(false),
     view: name => { stage.board.view(name); syncCameraButtons(name); schedule(); },
+    focusTile: i => stage.focusTile?.(i),
     get time() { return time; }, get frame() { return previous; }, get snapshot() { return stage.snapshot; },
     get playing() { return playing; }, get duration() { return stage.duration; },
+    get ghost() { return ghost; },
     get action() { return action ? { ...action } : null; },
+    pinBaseline() {
+      if (!stage.pinBaseline) return;
+      stage.pinBaseline();
+      if (pinBaseBtn) { pinBaseBtn.setAttribute('aria-pressed', 'true'); pinBaseBtn.textContent = '已钉基线 · 复位'; }
+      setGhost(true);
+      renderConditions();
+    },
+    resetBaseline() {
+      if (!stage.resetBaseline) return;
+      stage.resetBaseline();
+      if (pinBaseBtn) { pinBaseBtn.setAttribute('aria-pressed', 'false'); pinBaseBtn.textContent = '钉为基线'; }
+      binding?.refresh?.(stage.snapshot, { ghost, baseline: stage.baselineSnapshot });
+      updateDivergeDot();
+      renderChart();
+      renderConditions();
+      dirty = true;
+      schedule();
+    },
     select(i) { hoveredState = -1; selectedState = i; syncSelection(); },
     previewAt(value) {
       if (!action && !seek && time === value && !playing) return;
@@ -919,7 +1260,11 @@ export function mountCoralBook(root, spec) {
       travel(start, true, Math.min(start + stepDuration, stage.duration));
     },
     setParams(patch) {
-      morph(); stage.setParams?.(patch); binding?.refresh?.(stage.snapshot);
+      morph(); stage.setParams?.(patch);
+      binding?.refresh?.(stage.snapshot, { ghost, baseline: stage.baselineSnapshot });
+      updateDivergeDot();
+      renderChart();
+      renderConditions();
       if (action && stage.allows && !stage.allows(action.from,action.action)) travel(time,false);
     },
     dispose() {
@@ -932,7 +1277,10 @@ export function mountCoralBook(root, spec) {
       stage.dispose(); root.replaceChildren(); root.classList.remove('cb'); delete root.dataset.theme;
     },
   };
-  binding = spec.bind?.(reader,api); binding?.refresh?.(stage.snapshot);
+  binding = spec.bind?.(reader,api);
+  binding?.refresh?.(stage.snapshot, { ghost, baseline: stage.baselineSnapshot });
+  renderConditions();
+  updateDivergeDot();
   const actionDuration = stage.actionDuration ?? 1.8;
   function tick(now) {
     if (disposed) return;
@@ -983,6 +1331,12 @@ export function mountCoralBook(root, spec) {
         ticks[k]?.setAttribute('aria-current', 'step');
         activeTick = k;
       }
+      const eq = spec.liveEquation ? spec.liveEquation(next, ghost) : (next.equation ?? '');
+      if (formulaLiveEl) {
+        formulaLiveEl.hidden = !eq;
+        if (eq) formulaLiveEl.textContent = eq;
+      }
+      updateChartHead();
       binding?.time?.(time);
     }
     const drew = Boolean(stage.board.draw(previous,now,changed));

@@ -62,7 +62,36 @@ export function evaluateStep(snapshot, baseline, time, action, selected, ghost) 
     ? ({ boundary: '越界弹回', wall: '撞墙弹回', stay: '原地停留' }[first.kind] || 's' + (action.from + 1) + ' + a' + (action.action + 1) + ' →') + ' s' + (end + 1)
     : action ? edges.map(e => 's' + (e.to + 1) + ' · ' + e.mass.toFixed(2)).join(' ／ ')
     : 'd' + '₀₁₂₃₄₅₆'[step + 1] + '(s' + (end + 1) + ') = ' + arrival[end].toFixed(2);
-  return { tiles, routes, end, note, noteAlpha: ramp(u, .72, .81) * (action || step === STEPS - 1 ? 1 : 1 - ramp(u, .96, 1)),
+  const focusIdx = selected >= 0 ? selected : end;
+  const contrib = [];
+  for (const e of edges) {
+    if (e.to === focusIdx && e.mass > 1e-6) {
+      const idx = contrib.findIndex(c => c.from === e.from);
+      if (idx >= 0) contrib[idx].mass += e.mass;
+      else contrib.push({ from: e.from, mass: e.mass });
+    }
+  }
+  const eqTerms = contrib.slice(0, 3).map(c => c.mass.toFixed(2) + '(s' + (c.from + 1) + ')');
+  if (contrib.length > 3) eqTerms.push('…');
+  let equation = '';
+  if (action) {
+    equation = 's' + (action.from + 1) + ' + a' + (action.action + 1) + ' → ' +
+      edges.map(e => e.mass.toFixed(2) + '(s' + (e.to + 1) + ')').join(' + ');
+  } else if (eqTerms.length || (ghost && Math.abs(tiles[focusIdx].mass - tiles[focusIdx].base) > 0.004)) {
+    const currVal = tiles[focusIdx].mass;
+    const rhs = eqTerms.length ? eqTerms.join(' + ') + ' → ' + currVal.toFixed(2) : currVal.toFixed(2);
+    equation = 'd' + '₀₁₂₃₄₅₆'[step + 1] + '(s' + (focusIdx + 1) + ') = ' + rhs;
+    if (ghost) {
+      const baseVal = tiles[focusIdx].base;
+      const diff = currVal - baseVal;
+      if (Math.abs(diff) > 0.004) {
+        const sign = diff > 0 ? '+' : '−';
+        equation += ' ｜ 基线 ' + baseVal.toFixed(2) + ' · Δ ' + sign + Math.abs(diff).toFixed(2);
+      }
+    }
+  }
+  return { tiles, routes, end, note, equation, ghostActive: Boolean(ghost),
+    noteAlpha: ramp(u, .72, .81) * (action || step === STEPS - 1 ? 1 : 1 - ramp(u, .96, 1)),
     step, u, phase, phaseName: phase === 1 && rebound ? '撞击与反弹' : phases[phase],
     airborne: sum(edges.map(e => e.mass)) * airborne, deckMass: sum(tiles.map(t => t.mass)) };
 }
@@ -74,12 +103,31 @@ export function solve(params, time) {
 
 export function createStage(host, handlers) {
   let params = { ...DEFAULTS }, snapshot = distribution(params);
-  const baseline = snapshot;
+  const defaultBaseline = snapshot;
+  let baseline = defaultBaseline;
+  let customBaseline = false;
   const board = createCoralBoard(host, STATES, ACTIONS, handlers);
   let selected = -1;
   return {
     duration: STEPS, phases, board,
     get snapshot() { return snapshot; },
+    get baselineSnapshot() { return baseline; },
+    get isCustomBaseline() { return customBaseline; },
+    getParams() { return { ...params }; },
+    pinBaseline() { baseline = snapshot; customBaseline = true; },
+    resetBaseline() { baseline = defaultBaseline; customBaseline = false; },
+    divergenceStep() {
+      for (let k = 0; k <= STEPS; k++) {
+        for (let i = 0; i < STATES.length; i++) {
+          if (Math.abs(snapshot.distributions[k][i] - baseline.distributions[k][i]) > 1e-4) return k;
+        }
+      }
+      return null;
+    },
+    focusTile(i) {
+      const s = STATES[i];
+      if (s) board.focusOn([s.x, 0.38, s.z]);
+    },
     allows(from, action) {
       const row = snapshot.locked[from];
       return row?.[action] === false;

@@ -218,8 +218,17 @@ def check_coral(page, shot, primary, dpr, errors):
                 require(active.count() == 1 and active.get_attribute('data-state') == chosen, 'orbit changed selection')
                 page.locator('.cb-cameras').get_by_role('button', name='复位').click()
                 page.wait_for_function('!window.__dimensifyTest.getState().cameraMoving')
+                if page.locator('.cb-reader [data-sym-state="0"]').count():
+                    page.evaluate('window.__dimensifyTest.api.select(0)')
+                    require(page.locator('.cb-reader [data-sym-state="0"].is-linked').count() >= 1,
+                            'symbol linking highlights formula')
                 page.evaluate('window.__dimensifyTest.api.select(-1)')
         if primary:
+            if page.locator('.cb-chart-toggle').count():
+                page.locator('.cb-chart-toggle').click()
+                chart_w = page.evaluate("() => document.querySelector('.cb-chart-panel svg')?.getBoundingClientRect().width || 0")
+                require(chart_w > 100, 'evolution chart renders')
+                page.locator('.cb-chart-toggle').click()
             page.locator('.cb-follow input').uncheck()
             phase_images = []
             for phase, (label, fraction) in enumerate(zip(('prepare', 'flight', 'landing', 'settle'), (.16, .46, .73, .94))):
@@ -379,6 +388,9 @@ def check_filmbook(page, shot, primary, dpr, errors, url, ctx):
                 if label == 'beat1' and page.locator('.fb-column [data-state]').count():
                     require(page.locator('.fb-column [data-state][aria-pressed="true"]').count() == 1,
                             'directed.selected highlights chip')
+                    if page.locator('.fb-column [data-sym-state="0"]').count():
+                        require(page.locator('.fb-column [data-sym-state="0"].is-linked').count() >= 1,
+                                'filmbook symbol linking highlights formula')
                 beat_images.append((t, pixels(), st))
                 frame(label)
             changes = [png_mean_abs_diff(a[1], b[1]) for a, b in zip(beat_images, beat_images[1:])]
@@ -414,6 +426,11 @@ def check_filmbook(page, shot, primary, dpr, errors, url, ctx):
             require(aspect and abs(aspect['ratio'] - 16 / 9) < 0.03 and aspect['vw'] <= aspect['sw'] + 1 and aspect['vh'] <= aspect['sh'] + 1,
                     '16:9 viewport aspect ratio')
             page.locator('.fb-aspect-btn').click()
+            if page.locator('.fb-quiz-btn').count():
+                page.locator('.fb-quiz-btn').click()
+                require(page.locator('.fb-quiz-btn').get_attribute('aria-pressed') == 'true', 'quiz mode toggle on')
+                page.locator('.fb-quiz-btn').click()
+                require(page.locator('.fb-quiz-btn').get_attribute('aria-pressed') == 'false', 'quiz mode toggle off')
             sep = '&' if '?' in url else '?'
             cap_page = ctx.new_page()
             try:
