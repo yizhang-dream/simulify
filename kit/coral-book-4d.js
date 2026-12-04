@@ -196,13 +196,89 @@ export function createCoralStage(host, options = {}) {
     return out;
   }
 
+  let homePose = null;
+  const SMOOTH_GEOMS = new Set(['SphereGeometry', 'TorusGeometry', 'LatheGeometry']);
   function solid(parent, geom, material, outline = line) {
-    let e = edgeCache.get(geom);
-    if (!e) { e = new THREE.EdgesGeometry(geom, 24); edgeCache.set(geom, e); }
     const mesh = new THREE.Mesh(geom, material);
-    mesh.add(new THREE.LineSegments(e, outline));
+    if (outline !== false && !(outline === line && SMOOTH_GEOMS.has(geom?.type))) {
+      let e = edgeCache.get(geom);
+      if (!e) { e = new THREE.EdgesGeometry(geom, 24); edgeCache.set(geom, e); }
+      mesh.add(new THREE.LineSegments(e, outline));
+    }
     parent.add(mesh);
     return mesh;
+  }
+  function glass(parent, geom, {
+    color = '#FAF6EE', darkColor = '#564F46', edgeColor = ink, darkEdgeColor = '#C8B9A6',
+    opacity = 0.16, edgeOpacity = 0.72,
+  } = {}) {
+    const fillMat = new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false,
+    });
+    fillMat.userData.theme = dark => fillMat.color.set(dark ? darkColor : color);
+    fillMat.userData.theme(Boolean(scene.userData.dark));
+    materials.add(fillMat);
+    const mesh = new THREE.Mesh(geom, fillMat);
+    mesh.renderOrder = 2;
+    let e = edgeCache.get(geom);
+    if (!e) { e = new THREE.EdgesGeometry(geom, 24); edgeCache.set(geom, e); }
+    const edgeMat = new THREE.LineBasicMaterial({ color: edgeColor, transparent: true, opacity: edgeOpacity });
+    edgeMat.userData.theme = dark => edgeMat.color.set(dark ? darkEdgeColor : edgeColor);
+    edgeMat.userData.theme(Boolean(scene.userData.dark));
+    materials.add(edgeMat);
+    mesh.add(new THREE.LineSegments(e, edgeMat));
+    parent.add(mesh);
+    return mesh;
+  }
+  function dashed({ points = [[0, 0, 0], [1, 0, 0]], parent = scene, color = ink, darkColor = '#C8B9A6',
+    opacity = 0.72, dashSize = 0.12, gapSize = 0.08 } = {}) {
+    const geom = new THREE.BufferGeometry().setFromPoints(points.map(p => vec(...p)));
+    const mat = new THREE.LineDashedMaterial({ color, transparent: true, opacity, dashSize, gapSize });
+    mat.userData.theme = dark => mat.color.set(dark ? darkColor : color);
+    mat.userData.theme(Boolean(scene.userData.dark));
+    materials.add(mat);
+    const lineObj = new THREE.Line(geom, mat);
+    lineObj.computeLineDistances();
+    lineObj.frustumCulled = false;
+    parent.add(lineObj);
+    function update(pts, activeOpacity = opacity) {
+      mat.opacity = activeOpacity;
+      lineObj.visible = activeOpacity > 0.002 && pts.length >= 2;
+      if (!lineObj.visible) return;
+      geom.setFromPoints(pts.map(p => (p.isVector3 ? p : vec(...p))));
+      lineObj.computeLineDistances();
+    }
+    return { line: lineObj, update };
+  }
+  function vector({ parent = scene, color = coral, darkColor = paperDark.hatch, radius = 0.026 } = {}) {
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true });
+    mat.userData.theme = dark => mat.color.set(dark ? darkColor : color);
+    mat.userData.theme(Boolean(scene.userData.dark));
+    materials.add(mat);
+    const group = new THREE.Group();
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 10), mat);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(radius * 2.5, radius * 6.5, 10), mat);
+    group.add(shaft, tip);
+    parent.add(group);
+    const up = vec(0, 1, 0), dir = vec(0, 1, 0), fromV = vec(0, 0, 0), toV = vec(0, 1, 0);
+    function update(from, to, activeOpacity = 1) {
+      fromV.set(...from); toV.set(...to);
+      dir.subVectors(toV, fromV);
+      const len = dir.length();
+      group.visible = activeOpacity > 0.002 && len > 1e-4;
+      mat.opacity = activeOpacity;
+      if (!group.visible) return;
+      const tipLen = Math.min(len * 0.45, radius * 6.5);
+      const shaftLen = Math.max(1e-4, len - tipLen);
+      dir.normalize();
+      group.position.copy(fromV);
+      group.quaternion.setFromUnitVectors(up, dir);
+      shaft.scale.set(1, shaftLen, 1);
+      shaft.position.set(0, shaftLen * 0.5, 0);
+      tip.scale.set(1, tipLen / (radius * 6.5), 1);
+      tip.position.set(0, shaftLen + tipLen * 0.5, 0);
+    }
+    return { group, update };
   }
   function dropShadow(parent = scene) {
     const mesh = new THREE.Mesh(shadowGeo, new THREE.MeshBasicMaterial({ map: shadowMap, transparent: true, depthWrite: false }));
@@ -226,10 +302,8 @@ export function createCoralStage(host, options = {}) {
     const theta = pose.theta ?? base.theta;
     sphere.set(radius, phi, theta);
     camera.position.setFromSpherical(sphere).add(orbit.target);
-    if (Number.isFinite(pose.zoom)) {
-      camera.zoom = clamp(pose.zoom, orbit.minZoom, orbit.maxZoom);
-      camera.updateProjectionMatrix();
-    }
+    camera.zoom = clamp(Number.isFinite(pose.zoom) ? pose.zoom : 1, orbit.minZoom, orbit.maxZoom);
+    camera.updateProjectionMatrix();
     orbit.update();
     orbit.enableDamping = prevDamping;
     if (pose.resetUser) userControlled = false;
@@ -268,7 +342,39 @@ export function createCoralStage(host, options = {}) {
     };
     notifyWake();
   }
+  function setHomePose(pose = null) {
+    homePose = pose ? { ...pose } : null;
+  }
+  function flyTo(pose = {}, { duration = 480, force = false } = {}) {
+    if (!force && userControlled) return;
+    if (force) userControlled = false;
+    const dPose = camera.position.clone(), damping = orbit.enableDamping;
+    orbit.enableDamping = false;
+    orbit.update();
+    orbit.enableDamping = damping;
+    camera.position.copy(dPose);
+    const fromTarget = orbit.target.clone();
+    const current = sphere.setFromVector3(camera.position.clone().sub(fromTarget)).clone();
+    const base = new THREE.Spherical().setFromVector3(homeOffset);
+    const toTarget = pose.target ? (pose.target.isVector3 ? pose.target.clone() : vec(...pose.target)) : home.clone();
+    const destPhi = clamp(pose.phi ?? base.phi, 0.005, Math.PI / 2);
+    const destTheta = pose.theta ?? base.theta;
+    const destRadius = pose.radius ?? base.radius;
+    const delta = destTheta - current.theta;
+    cameraMove = {
+      start: performance.now(), duration: prefersReducedMotion() ? 0 : duration,
+      current, fromTarget, toTarget,
+      radius: destRadius, phi: destPhi, theta: Math.atan2(Math.sin(delta), Math.cos(delta)),
+      zoom: camera.zoom, targetZoom: Number.isFinite(pose.zoom) ? clamp(pose.zoom, orbit.minZoom, orbit.maxZoom) : 1,
+      reset: true,
+    };
+    notifyWake();
+  }
   function view(name) {
+    if (name === '复位' && homePose) {
+      flyTo(homePose, { duration: 450, force: true });
+      return;
+    }
     // Drain orbit inertia before interpolating, preserving the current visible pose.
     const pose = camera.position.clone(), damping = orbit.enableDamping;
     orbit.enableDamping = false;
@@ -392,20 +498,25 @@ export function createCoralStage(host, options = {}) {
     for (const hr of getHandleScreenRects()) {
       occupied.push({ x: hr.x, width: hr.r * 2 + 12, top: hr.y - hr.r - 6, bottom: hr.y + hr.r + 6 });
     }
-    const compact = h < 220 || w <= 480;
+    const compact = h < 180 || w <= 480;
     let filteredItems = items.filter(it => it?.pos && it?.text && (it.alpha ?? 1) > .001);
     if (compact) {
-      filteredItems = filteredItems.filter(it => (it.kind ?? 'callout') === 'callout');
+      filteredItems = filteredItems.filter(it => {
+        const k = it.kind ?? 'callout';
+        return k === 'callout' || k === 'hud';
+      });
       if (h < 200) filteredItems = filteredItems.slice(0, 1);
     }
     let count = 0;
     const overflowed = [];
     for (const { pos, text, alpha = 1, kind = 'callout' } of filteredItems) {
-      if (pos.isVector3) anchor.copy(pos); else anchor.fromArray(pos);
-      anchor.project(camera);
-      if (Math.abs(anchor.z) > 1) {
-        overflowed.push({ text, alpha });
-        continue;
+      if (kind !== 'hud') {
+        if (pos.isVector3) anchor.copy(pos); else anchor.fromArray(pos);
+        anchor.project(camera);
+        if (Math.abs(anchor.z) > 1) {
+          overflowed.push({ text, alpha });
+          continue;
+        }
       }
       let note = notes[count];
       let cache = noteCache[count];
@@ -419,7 +530,7 @@ export function createCoralStage(host, options = {}) {
       }
       count++;
       if (cache.kind !== kind) {
-        note.className = kind === 'pin' ? 'cb-note is-pin' : kind === 'edge' ? 'cb-note is-edge' : 'cb-note';
+        note.className = kind === 'pin' ? 'cb-note is-pin' : kind === 'edge' ? 'cb-note is-edge' : kind === 'hud' ? 'cb-note is-hud' : 'cb-note';
         cache.kind = kind;
         cache.w = 0;
       }
@@ -430,6 +541,16 @@ export function createCoralStage(host, options = {}) {
         }
         cache.w = note.offsetWidth;
         cache.h = note.offsetHeight;
+      }
+      if (kind === 'hud') {
+        const nextOpacity = String(alpha);
+        if (cache.opacity !== nextOpacity) { note.style.opacity = nextOpacity; cache.opacity = nextOpacity; }
+        if (cache.left !== '') { note.style.left = ''; cache.left = ''; }
+        if (cache.top !== '') { note.style.top = ''; cache.top = ''; }
+        if (alpha > .001 && cache.w > 0) {
+          occupied.push({ x: 12 + cache.w / 2, width: cache.w + 8, top: 4, bottom: 8 + cache.h + 6 });
+        }
+        continue;
       }
       const width = cache.w, height = cache.h;
       const clampX = raw => width >= w - 10 ? w / 2 : clamp(raw, width / 2 + 5, w - width / 2 - 5);
@@ -675,7 +796,7 @@ export function createCoralStage(host, options = {}) {
     stripGeom.setAttribute('position', new THREE.BufferAttribute(stripPos, 3));
     stripGeom.setIndex(stripIdx);
     const stripMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: fillOpacity, side: THREE.DoubleSide, depthWrite: false });
-    stripMat.userData.theme = dark => stripMat.color.set(dark && color === coral ? darkColor : color);
+    stripMat.userData.theme = dark => stripMat.color.set(dark ? darkColor : color);
     stripMat.userData.theme(Boolean(scene.userData.dark));
     const strip = new THREE.Mesh(stripGeom, stripMat);
     strip.frustumCulled = false;
@@ -683,7 +804,7 @@ export function createCoralStage(host, options = {}) {
     const edgePos = new Float32Array((segments + 1) * 3);
     edgeGeom.setAttribute('position', new THREE.BufferAttribute(edgePos, 3));
     const edgeMat = new THREE.LineBasicMaterial({ color, transparent: true, opacity });
-    edgeMat.userData.theme = dark => edgeMat.color.set(dark && color === coral ? darkColor : color);
+    edgeMat.userData.theme = dark => edgeMat.color.set(dark ? darkColor : color);
     edgeMat.userData.theme(Boolean(scene.userData.dark));
     const lineObj = new THREE.Line(edgeGeom, edgeMat);
     lineObj.frustumCulled = false;
@@ -947,7 +1068,7 @@ export function createCoralStage(host, options = {}) {
   return {
     get scene() { return scene; }, get camera() { return camera; }, renderer, canvas, orbit, dpr, line, ghostFill, ghostEdge, grid,
     material, arc, carrier, bar, surface, ribbon, clipPlane, dragHandle, compass, pick, projectNotes, getHandleScreenRects,
-    solid, dropShadow, view, focusOn, setCamera, getCamera, setProjection, getProjection, measure3D, allowPerspective,
+    solid, glass, dashed, vector, dropShadow, view, focusOn, flyTo, setHomePose, setCamera, getCamera, setProjection, getProjection, measure3D, allowPerspective,
     stepCamera, projectNote, render, theme, dispose,
     onNeedFrame: onNeedFrameSubscribe,
     get cameraMoving() { return cameraMove !== null; },
@@ -1468,6 +1589,28 @@ export function mountCoralBook(root, spec) {
       return entry;
     });
   });
+  for (const el of cueEls) {
+    const entry = cueMap.get(el.dataset.cue);
+    if (!entry) continue;
+    const h3 = el.querySelector('h3');
+    const badge = document.createElement('button');
+    badge.type = 'button';
+    badge.className = 'cb-cue-badge';
+    badge.dataset.cueJump = entry.id;
+    badge.textContent = `▶ ${entry.label}`;
+    if (h3) h3.append(badge);
+    else el.prepend(badge);
+  }
+  let lockedFocus = '', hoveredFocus = '';
+  function syncFocus() {
+    const id = hoveredFocus || lockedFocus;
+    stage.setFocus?.(id);
+    for (const el of reader.querySelectorAll('[data-focus]')) {
+      el.classList.toggle('is-linked', Boolean(id) && el.dataset.focus === id);
+    }
+    dirty = true;
+    schedule();
+  }
   function sectionBounds(idx) {
     const cue = activeCueId ? cueMap.get(activeCueId) : null;
     if (cue && cue.sectionIdx === idx && Array.isArray(cue.timeRange) && cue.timeRange.length >= 2) {
@@ -1574,9 +1717,11 @@ export function mountCoralBook(root, spec) {
   function renderConditions() {
     if (!conditionsEl) return;
     const secId = spec.sections[active]?.id;
+    const hasCues = (sectionCues[active]?.length ?? 0) > 1;
     const matchesSection = item => {
       if (item.cue) return item.cue === activeCueId;
       if (Array.isArray(item.cues)) return item.cues.includes(activeCueId);
+      if (hasCues && item.section) return false;
       if (!secId) return true;
       if (item.section) return item.section === secId;
       if (Array.isArray(item.sections)) return item.sections.includes(secId);
@@ -1831,7 +1976,7 @@ export function mountCoralBook(root, spec) {
       cuebarEl.append(b);
     }
   }
-  function setCue(cueId, { syncOnly = false, applyPatch = true } = {}) {
+  function setCue(cueId, { syncOnly = false, applyPatch = true, instantCamera = false } = {}) {
     const entry = cueId ? cueMap.get(cueId) : null;
     if (!entry) {
       activeCueId = '';
@@ -1839,6 +1984,7 @@ export function mountCoralBook(root, spec) {
         el.classList.remove('is-cue-active', 'is-cue-ancestor');
       }
       stage.setCue?.('');
+      stage.board.stage?.setHomePose?.(null);
       if (trackTitleEl) trackTitleEl.textContent = trackLabel;
       renderConditions();
       renderChart();
@@ -1865,6 +2011,9 @@ export function mountCoralBook(root, spec) {
         else b.removeAttribute('aria-current');
       }
     }
+    for (const jb of reader.querySelectorAll('[data-cue-jump]')) {
+      jb.setAttribute('aria-pressed', String(jb.dataset.cueJump === cueId));
+    }
     const sec = spec.sections[entry.sectionIdx];
     $('.cb-figure').textContent = '图 ' + sec.number;
     $('.cb-stagehead h2').textContent = entry.figure ?? sec.figure;
@@ -1882,6 +2031,25 @@ export function mountCoralBook(root, spec) {
     }
     renderLegend(entry.legend ?? sec.legend ?? defaultLegend);
     stage.setCue?.(cueId);
+    if (entry.camera) {
+      stage.board.stage?.setHomePose?.(entry.camera);
+      if (instantCamera) {
+        stage.board.stage?.setCamera?.({ ...entry.camera, resetUser: true });
+        syncCameraButtons('等轴');
+      } else if (!syncOnly) {
+        stage.board.stage?.flyTo?.(entry.camera, { force: applyPatch });
+        syncCameraButtons('等轴');
+      }
+    } else {
+      stage.board.stage?.setHomePose?.(null);
+      if (instantCamera) {
+        stage.board.stage?.setCamera?.({ resetUser: true });
+        syncCameraButtons('等轴');
+      } else if (!syncOnly && applyPatch) {
+        stage.board.stage?.flyTo?.({}, { force: true });
+        syncCameraButtons('等轴');
+      }
+    }
     if (!syncOnly && applyPatch) {
       if (entry.patch) {
         morph();
@@ -2205,6 +2373,11 @@ export function mountCoralBook(root, spec) {
   }
   on(reader, 'input', () => pauseScrollFollow());
   on(reader, 'pointerover', e => {
+    const foc = e.target.closest('[data-focus]');
+    if (foc && !foc.contains(e.relatedTarget) && e.pointerType === 'mouse') {
+      hoveredFocus = foc.dataset.focus || '';
+      syncFocus();
+    }
     const sym = e.target.closest('[data-sym-state]');
     if (sym && !sym.contains(e.relatedTarget) && e.pointerType === 'mouse') {
       hoveredState = Number(sym.dataset.symState);
@@ -2212,6 +2385,13 @@ export function mountCoralBook(root, spec) {
     }
   });
   on(reader, 'pointerout', e => {
+    const foc = e.target.closest('[data-focus]');
+    if (foc && !foc.contains(e.relatedTarget) && e.pointerType === 'mouse') {
+      if (hoveredFocus === (foc.dataset.focus || '')) {
+        hoveredFocus = '';
+        syncFocus();
+      }
+    }
     const sym = e.target.closest('[data-sym-state]');
     if (sym && !sym.contains(e.relatedTarget) && e.pointerType === 'mouse') {
       if (hoveredState === Number(sym.dataset.symState)) {
@@ -2221,6 +2401,28 @@ export function mountCoralBook(root, spec) {
     }
   });
   on(reader, 'click', e => {
+    const jumpCue = e.target.closest('[data-cue-jump]');
+    if (jumpCue) {
+      scrollPaused = false;
+      pausedAtSection = -1;
+      pausedAtCue = '';
+      if (resumeFollowBtn) resumeFollowBtn.hidden = true;
+      setCue(jumpCue.dataset.cueJump, { syncOnly: false, applyPatch: true });
+      return;
+    }
+    const foc = e.target.closest('[data-focus]');
+    if (foc) {
+      const partId = foc.dataset.focus || '';
+      const parentCue = foc.closest('[data-cue]')?.dataset.cue;
+      if (parentCue && parentCue !== activeCueId) {
+        setCue(parentCue, { syncOnly: false, applyPatch: true });
+      }
+      lockedFocus = lockedFocus === partId ? '' : partId;
+      syncFocus();
+      const part = lockedFocus ? stage.getFocusPart?.(lockedFocus) : null;
+      if (part?.pos) stage.board.focusOn?.(part.pos, { blend: 0.45, force: true });
+      return;
+    }
     const term = e.target.closest('[data-term]');
     if (term) {
       e.stopPropagation();
@@ -2467,7 +2669,7 @@ export function mountCoralBook(root, spec) {
         }
         const firstCue = sectionCues[i]?.[0];
         setSection(i, true, { skipCue: Boolean(firstCue) });
-        if (firstCue) setCue(firstCue.id, { syncOnly: false, applyPatch: true });
+        if (firstCue) setCue(firstCue.id, { syncOnly: false, applyPatch: true, instantCamera: true });
         const targetTime = firstCue?.time ?? spec.sections[i]?.time ?? sectionBounds(i)[0];
         setTime(targetTime);
         tick(performance.now());
@@ -2485,11 +2687,24 @@ export function mountCoralBook(root, spec) {
           const relTop = target.getBoundingClientRect().top - reader.getBoundingClientRect().top;
           reader.scrollTo({ top: reader.scrollTop + relTop - 16, behavior: 'auto' });
         }
-        setCue(cueId, { syncOnly: false, applyPatch: true });
+        setCue(cueId, { syncOnly: false, applyPatch: true, instantCamera: true });
         const targetTime = entry.time ?? spec.sections[entry.sectionIdx]?.time ?? sectionBounds(entry.sectionIdx)[0];
         setTime(targetTime);
         tick(performance.now());
         return window.__dimensifyTest.getState();
+      },
+      checkFocusParity: cueId => {
+        const container = cueId ? reader.querySelector(`[data-cue="${CSS.escape(cueId)}"]`) : reader;
+        if (!container) return { ok: true, missing: [], hidden: [] };
+        const missing = [], hidden = [];
+        for (const el of container.querySelectorAll('[data-focus]')) {
+          const pid = el.dataset.focus;
+          if (!pid) continue;
+          const part = stage.getFocusPart?.(pid);
+          if (!part) missing.push(pid);
+          else if (part.visible === false) hidden.push(pid);
+        }
+        return { ok: missing.length === 0 && hidden.length === 0, missing, hidden };
       },
       getHandleRects: () => stage.board.stage?.getHandleScreenRects?.() ?? [],
       checkChartSync: () => {

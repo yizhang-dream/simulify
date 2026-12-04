@@ -23,21 +23,33 @@ export const book = {
   glossary: GLOSSARY,
   coverage: COVERAGE,
   presets: [
-    { label: '默认牛顿环', section: 'film', patch: { filmLambdaNm: 550, lensR: 2.0 }, ghost: false, time: 0.45, active: s => Math.abs(s.params.filmLambdaNm - 550) < 1e-3 && Math.abs(s.params.lensR - 2.0) < 1e-3 },
-    { label: '蓝光 λ=450 nm', section: 'film', patch: { filmLambdaNm: 450 }, ghost: true, time: 0.45, active: s => Math.abs(s.params.filmLambdaNm - 450) < 1e-3 },
-    { label: '大曲率 R=3.5 m', section: 'film', patch: { lensR: 3.5 }, ghost: true, time: 0.45, active: s => Math.abs(s.params.lensR - 3.5) < 1e-3 },
+    { label: '默认介质 n=1.50', section: 'film', cue: 'film-wavelength', patch: { filmN: 1.50 }, ghost: false, time: 0.45, active: s => Math.abs(s.params.filmN - 1.50) < 1e-3 },
+    { label: '高折射率 n=1.80', section: 'film', cue: 'film-wavelength', patch: { filmN: 1.80 }, ghost: true, time: 0.45, active: s => Math.abs(s.params.filmN - 1.80) < 1e-3 },
+    { label: '默认入射 i=38°', section: 'film', cue: 'film-oblique', patch: { incidentDeg: 38, filmThicknessUm: 0.40 }, ghost: false, time: 0.45, active: s => Math.round(s.params.incidentDeg) === 38 },
+    { label: '大倾角 i=62°', section: 'film', cue: 'film-oblique', patch: { incidentDeg: 62 }, ghost: true, time: 0.45, active: s => Math.round(s.params.incidentDeg) === 62 },
+    { label: '肥皂膜 δ′=λ/2', section: 'film', cues: ['film-halfwave', 'film-ar'], patch: { filmStack: 0 }, ghost: false, time: 0.45, active: s => Math.round(s.params.filmStack) === 0 },
+    { label: 'MgF₂ 增透膜 δ′=0', section: 'film', cues: ['film-halfwave', 'film-ar'], patch: { filmStack: 1 }, ghost: false, time: 0.45, active: s => Math.round(s.params.filmStack) === 1 },
+    { label: '等厚劈尖', section: 'film', cue: 'film-fringes', patch: { fringeMode: 0 }, ghost: false, time: 0.45, active: s => Math.round(s.params.fringeMode) === 0 },
+    { label: '等倾平行板', section: 'film', cue: 'film-fringes', patch: { fringeMode: 1 }, ghost: false, time: 0.45, active: s => Math.round(s.params.fringeMode) === 1 },
+    { label: '默认牛顿环', section: 'film', cue: 'film-newton', patch: { filmLambdaNm: 550, lensR: 2.0, newtonN: 1.00, lensLiftUm: 0 }, ghost: false, time: 0.45, active: s => Math.abs(s.params.filmLambdaNm - 550) < 1e-3 && Math.abs(s.params.lensR - 2.0) < 1e-3 && Math.abs(s.params.newtonN - 1.0) < 1e-3 },
+    { label: '蓝光 λ=450 nm', section: 'film', cue: 'film-newton', patch: { filmLambdaNm: 450 }, ghost: true, time: 0.45, active: s => Math.abs(s.params.filmLambdaNm - 450) < 1e-3 },
+    { label: '注水间隙 n=1.33', section: 'film', cue: 'film-newton', patch: { newtonN: 1.33 }, ghost: true, time: 0.45, active: s => Math.abs(s.params.newtonN - 1.33) < 1e-3 },
 
-    { label: '默认单缝 a=1.40 μm', section: 'single', patch: { slitWidthUm: 1.40, probeSin: 0.25 }, ghost: false, time: 1.55, active: s => Math.abs(s.params.slitWidthUm - 1.40) < 1e-3 && Math.abs(s.params.probeSin - 0.25) < 1e-2 },
-    { label: '缝宽减半 a=0.70 μm', section: 'single', patch: { slitWidthUm: 0.70 }, ghost: true, time: 1.55, active: s => Math.abs(s.params.slitWidthUm - 0.70) < 1e-3 },
-    { label: '一级暗纹闭合 β=π', section: 'single', patch: { slitWidthUm: 1.40, probeSin: +(LAMBDA_DIFF_UM / 1.40).toFixed(4) }, ghost: false, time: 1.55, active: s => Math.abs(s.params.slitWidthUm - 1.40) < 1e-3 && Math.abs(s.params.probeSin - LAMBDA_DIFF_UM / 1.40) < 1e-2 },
+    { label: '默认单缝 a=1.40 μm', section: 'single', cues: ['single-huygens', 'single-integral', 'single-phasor', 'single-halving'], patch: { slitWidthUm: 1.40, probeSin: 0.25 }, ghost: false, time: 1.55, active: s => Math.abs(s.params.slitWidthUm - 1.40) < 1e-3 && Math.abs(s.params.probeSin - 0.25) < 1e-2 },
+    { label: '缝宽减半 a=0.70 μm', section: 'single', cues: ['single-integral', 'single-halving'], patch: { slitWidthUm: 0.70 }, ghost: true, time: 1.55, active: s => Math.abs(s.params.slitWidthUm - 0.70) < 1e-3 },
+    { label: '一级暗纹闭合 β=π', section: 'single', cue: 'single-phasor', patch: { slitWidthUm: 1.40, probeSin: +(LAMBDA_DIFF_UM / 1.40).toFixed(4) }, ghost: false, time: 1.55, active: s => Math.abs(s.params.slitWidthUm - 1.40) < 1e-3 && Math.abs(s.params.probeSin - LAMBDA_DIFF_UM / 1.40) < 1e-2 },
+    { label: '2 条带（暗纹）', section: 'single', cue: 'single-zones', patch: { zoneCount: 2 }, ghost: false, time: 1.55, active: s => Math.round(s.params.zoneCount) === 2 },
+    { label: '3 条带（余 1 次亮）', section: 'single', cue: 'single-zones', patch: { zoneCount: 3 }, ghost: false, time: 1.55, active: s => Math.round(s.params.zoneCount) === 3 },
 
-    { label: '默认双缝 d/a=6', section: 'double', patch: { slitWidthUm: 1.40, slitRatio: 6.0 }, ghost: false, time: 2.55, active: s => Math.abs(s.params.slitWidthUm - 1.40) < 1e-3 && Math.abs(s.params.slitRatio - 6.0) < 1e-3 },
-    { label: '作业 Q3 (d/a=4)', section: 'double', patch: { slitWidthUm: 0.70, slitRatio: 4.0 }, ghost: true, time: 2.55, active: s => Math.abs(s.params.slitWidthUm - 0.70) < 1e-3 && Math.abs(s.params.slitRatio - 4.0) < 1e-3 },
-    { label: '密排双缝 d/a=3', section: 'double', patch: { slitWidthUm: 0.70, slitRatio: 3.0 }, ghost: true, time: 2.55, active: s => Math.abs(s.params.slitWidthUm - 0.70) < 1e-3 && Math.abs(s.params.slitRatio - 3.0) < 1e-3 },
+    { label: '默认双缝 d/a=6', section: 'double', cues: ['double-factor', 'double-missing', 'double-summary'], patch: { slitWidthUm: 1.40, slitRatio: 6.0 }, ghost: false, time: 2.55, active: s => Math.abs(s.params.slitWidthUm - 1.40) < 1e-3 && Math.abs(s.params.slitRatio - 6.0) < 1e-3 },
+    { label: '作业 Q3 (d/a=4)', section: 'double', cues: ['double-missing', 'double-q3', 'double-summary'], patch: { slitWidthUm: 0.70, slitRatio: 4.0 }, ghost: true, time: 2.55, active: s => Math.abs(s.params.slitWidthUm - 0.70) < 1e-3 && Math.abs(s.params.slitRatio - 4.0) < 1e-3 },
+    { label: '非整数比 d/a=3.5', section: 'double', cue: 'double-missing', patch: { slitWidthUm: 1.40, slitRatio: 3.5 }, ghost: true, time: 2.55, active: s => Math.abs(s.params.slitRatio - 3.5) < 1e-3 },
 
-    { label: '45° 最大复明', section: 'polar', patch: { midAngle: 45 }, ghost: false, time: 3.45, active: s => Math.round(s.params.midAngle) === 45 },
-    { label: '正交消光 φ=0°', section: 'polar', patch: { midAngle: 0 }, ghost: true, time: 3.45, active: s => Math.round(s.params.midAngle) === 0 },
-    { label: '30° 偏转', section: 'polar', patch: { midAngle: 30 }, ghost: true, time: 3.45, active: s => Math.round(s.params.midAngle) === 30 },
+    { label: '45° 最大复明', section: 'polar', cues: ['polar-three', 'polar-lab'], patch: { midAngle: 45 }, ghost: false, time: 3.45, active: s => Math.round(s.params.midAngle) === 45 },
+    { label: '正交消光 φ=0°', section: 'polar', cues: ['polar-three', 'polar-lab'], patch: { midAngle: 0 }, ghost: true, time: 3.45, active: s => Math.round(s.params.midAngle) === 0 },
+    { label: '30° 偏转', section: 'polar', cues: ['polar-three', 'polar-lab'], patch: { midAngle: 30 }, ghost: true, time: 3.45, active: s => Math.round(s.params.midAngle) === 30 },
+    { label: 'N=2 片 (42.2% I₁)', section: 'polar', cue: 'polar-ncascade', patch: { polarCount: 2 }, ghost: true, time: 3.45, active: s => Math.round(s.params.polarCount) === 2 },
+    { label: 'N=10 片 (79.5% I₁)', section: 'polar', cue: 'polar-ncascade', patch: { polarCount: 10 }, ghost: true, time: 3.45, active: s => Math.round(s.params.polarCount) === 10 },
   ],
   activeConditions(s) {
     const p = s.params;
@@ -115,6 +127,22 @@ export const book = {
           ],
         };
       }
+      if (snap.cue === 'film-halfwave' || snap.cue === 'film-ar') {
+        const lamVals = Array.from({ length: 25 }, (_, i) => 400 + (300 * i) / 24);
+        return {
+          title: 'MgF₂ 最小增透膜厚 d(λ)',
+          xAxis: { label: '设计波长 λ (nm)', ticks: ['400', '500', '600', '700'] },
+          yAxis: { min: 60, max: 140 },
+          scrub: { param: 'filmLambdaNm', min: 400, max: 700, step: 5 },
+          markerValue: snap.params.filmLambdaNm,
+          series: [{
+            label: 'd (nm)',
+            values: lamVals.map(lam => arThicknessNm(1.38, lam)),
+            color: 'var(--stripe)',
+          }],
+        };
+      }
+      if (snap.cue === 'film-fringes') return null;
       const lamVals = Array.from({ length: 25 }, (_, i) => 400 + (300 * i) / 24);
       return {
         title: '牛顿环第一暗环半径 r₁(λ)',
@@ -230,6 +258,7 @@ export const book = {
           label: '2 斜入射 AD',
           figure: '斜入射平行膜光程差与膜外补偿段 AD',
           guide: '蓝色粗线标出膜外补偿段 AD 与等相位面 CD，拖动倾角 i 观察 cos r 反转',
+          camera: { target: [-0.2, 0.45, 0.1], phi: 1.36, theta: 0.12, radius: 12.6, zoom: 1.12 },
           compass: { mode: 'axes', labels: ['x', 'y', 'z'] },
           time: 0.45,
         },
@@ -238,6 +267,7 @@ export const book = {
           label: '3 半波损失',
           figure: '三层折射率单调性与界面半波损失倒相',
           guide: '切换三层介质构型，对比疏→密反射 π 倒相与双倒相抵消',
+          camera: { target: [0, 0.9, 0], phi: 1.18, theta: 0.35, radius: 12.6, zoom: 1.02 },
           compass: { mode: 'axes', labels: ['x', 'y', 'E'] },
           time: 0.45,
         },
@@ -246,6 +276,7 @@ export const book = {
           label: '4 等厚/等倾',
           figure: '等厚劈尖直条纹 vs 等倾平行板透镜焦面圆环',
           guide: '切换等厚劈尖与等倾平行板，对比条纹定域位置与内疏外密分布',
+          camera: { target: [0, 0.7, 0], phi: 0.72, theta: 0.58, radius: 12.6, zoom: 1.02 },
           compass: { mode: 'axes', labels: ['x', 'y', 'z'] },
           time: 0.45,
         },
@@ -254,6 +285,7 @@ export const book = {
           label: '5 牛顿环',
           figure: '平凸透镜空气劈三维剖切与上下表面反射光路',
           guide: '切至正视看抛物面空气隙，调节液隙折射率或抬高 Δh 看条纹向心收缩',
+          camera: { target: [0, 0.48, 0], phi: 0.96, theta: 0.62, radius: 12.6, zoom: 1.05 },
           compass: { mode: 'axes', labels: ['r', 'e', 'z'] },
           time: 0.45,
         },
@@ -312,6 +344,7 @@ export const book = {
           label: '4 相量螺旋',
           figure: '三维连续波面、前向远屏光强与复相量螺旋',
           guide: '拖动 sinθ 观察相量螺旋卷曲闭合，或拖拽珊瑚球横向剖切波面',
+          camera: { target: [0.25, 0.85, 0], phi: 0.92, theta: 0.55, radius: 12.6, zoom: 1.08 },
           time: 1.55,
         },
         {
@@ -416,6 +449,7 @@ export const book = {
           label: '4 N 片螺旋导引',
           figure: 'N 片小步转角偏振片螺旋隧道与无损 90° 旋转',
           guide: '拖动 N 从 1 到 12，观察偏振面平缓扭转与透射率逼近 100% I₁',
+          camera: { target: [0, 0.95, 0], phi: 1.08, theta: 0.45, radius: 12.6, zoom: 1.05 },
           time: 3.45,
         },
         {

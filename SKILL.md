@@ -46,6 +46,9 @@ The scaffold creates three authoring files (`index.html`, `book.js`, `stage.js`)
 3. **Front-face sightlines, real-unit Single Source of Truth, & Coral-Hatched print look**:
    - **One-scene-one-model & sightlines**: Never mix two physically conflicting setups into one shared slider/scene; never place intensity ridges or readout curves behind an opaque wall relative to the default camera; build closed-volume solids (`LatheGeometry` for lenses, never open shell caps).
    - **Real-unit Single Source of Truth**: Derive 3D wave numbers, cutoff orders, missing orders, far-field curves, and homework/example numbers from one dimensioned `model.js` (no unexplained magic probe points or dimensionless stage constants contradicting dimensioned prose).
+   - **Hero apparatus modularization & continuity**: When a chapter has `>= 3` distinct 3D apparatuses, split them into `scenes/<apparatus>.js` modules (~100–180 lines each) routed by a thin `stage.js`. Declare `cue.camera` poses (`{ target, phi, theta, radius, zoom }`) for director choreography (`flyTo`) and favor continuous morphing/additions across related cues over jarring hard cuts.
+   - **Strict cue isolation & `data-focus` entity parity**: Every cue owns its own `presets` (with `cue` or `cues` filter), `chart`, `legend`, and `camera` (no cross-cue leaking). Tag concrete spatial entities named in prose with `<button type="button" class="cb-ref" data-focus="<partId>">` and register matching 3D parts (`getFocusPart(partId)` / `setFocus(partId)`) so `finalize.py` verifies 100% text-to-stage parity.
+   - **Optical primitives & visual subtraction**: Use `stage.glass()` for transparent media/chambers containing internal rays/waves/particles (never bury internal physics inside opaque `solid()` blocks); use `stage.vector()` and `stage.dashed()` for arrows, normals, and wavefronts (`solid()` automatically omits mesh wireframes on spheres/tori/lathes). Use `kind: 'hud'` for status readouts so labels never obscure the central 3D apparatus, and remove all unexplained decorative objects.
    - Always build 3D solids through `createCoralStage` + `stage.material(...)` (`printFill` NPR shader: warm paper top #FAF6EE, charcoal shadow #1C1B19, 45° screen-space coral hatching #E05A47) + `stage.solid(...)` (`EdgesGeometry` ink outlines), supporting both light and dark themes cleanly.
    - Reuse the stage primitives. Call `arc.update(progress, opacity, startLift, endLift)` on a returned arc, `carrier.update(position, size, ground)` for its moving load, and `bar.update(value, baseline, floor)` for the live and Ghost columns. Anchor the carrier bottom to the rising column during deposit.
    - Choose `paper`, `puck`, `hazard`, `accent` or `muted` in `stage.material`. Theme changes update shader colors and text plates. Dark paper uses warm gray caps and light stone outlines.
@@ -61,7 +64,7 @@ Serve locally over HTTP (self-contained offline directory):
 python -m http.server --bind 127.0.0.1 --directory "<demo-dir>"
 ```
 
-Run the automated gate and inspect **all per-section screenshots (`sec-1`..`sec-N`)**, multi-phase frames, ghost comparison, dark mode, and 390px mobile in the contact sheet:
+Run the automated gate and visually inspect **the cropped HD 3D-canvas contact sheets (`cues-stage-hd-*.png`)**, per-section screenshots (`sec-1`..`sec-N`), ghost comparison, dark mode, and 390px mobile against the 4-question audit (3-second clarity, zero occlusion, zero mystery geometry, zero UI cross-talk):
 
 ```sh
 uv run scripts/finalize.py "<demo-dir>"

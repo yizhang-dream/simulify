@@ -19,7 +19,7 @@
 桌面左侧正文独立滚动，右侧固定一台可旋转的正交相机。窄屏把舞台放在正文上方（保证 390px 下画布高度不低于 165px 且零横向溢出；窄屏自动折叠次要 `pin`/`edge` 标注），表格和长公式在自身容器内滚动。章节切换、表格行或动作单元格、参数滑块和时间轴共享同一个场景。暂停后允许逐时刻回拨。相机可选等轴、正视、俯视与复位。
 
 - **字数不封顶、按难度展开**：左侧滚动正文区没有字数上限，严禁把聊天回复的简短风格带入教材正文，也禁止把高难度机制压缩成公式备忘录；按“讲懂为止、不跳步”的需要自由展开（复杂章节每节可写到 2,000–3,500+ 字并用 `<h3>` 分层），稠密正文可拆入同级 `content.js`。
-- **多实验与逐拍联动（`section → cue`）**：跨多个独立实验的物理/机制章节使用 `timeMode: 'section-loop'`；在 `spec.sections[i].cues` 声明分拍列表（支持 `parent` 嵌套子拍与分拍 `figure`、`guide`、`compass`、`legend`、`patch`、`ghost`、`timeRange`），正文用 `<div class="cb-cue" data-cue="<id>">` 包裹对应小节/推导块，运行时自动渲染 `.cb-cuebar` 胶囊并由 `stage.setCue(id)` 同步切换右栏子装置。用 `section`/`cue` 字段把 `presets`、`activeConditions` 与 `compass` 作用域限定到对应节或拍；仅对比参数滑块开启 `setGhost(true)`，纯剖切/视角滑块不误开对照。
+- **多实验与逐拍联动（`section → cue`）**：跨多个独立实验的物理/机制章节使用 `timeMode: 'section-loop'`；在 `spec.sections[i].cues` 声明分拍列表（支持 `parent` 嵌套子拍与分拍 `figure`、`guide`、`camera`、`compass`、`legend`、`patch`、`ghost`、`timeRange`），正文用 `<div class="cb-cue" data-cue="<id>">` 包裹对应小节/推导块，运行时自动渲染 `.cb-cuebar` 胶囊与小节内 `▶` 同步徽章，并由 `stage.setCue(id)` 与 `flyTo(cue.camera)` 同步切换右栏子装置与运镜。多装置章节须拆为 `scenes/*.js` 模块。声明 `cues` 后，`presets` 严格按 `cue`/`cues` 隔离显示。正文具象空间构件用 `<button type="button" class="cb-ref" data-focus="<partId>">` 锚定到舞台 `getFocusPart(id)`/`setFocus(id)`。用 `stage.glass()` 承载内部光路/波列，用 `kind: 'hud'` 放置状态读数避免遮挡画面中心。
 - **曲线与标注**：`spec.chart` 随章节切换自动重绘并带 Y 轴刻度与悬停读数；`projectNotes` 自动避让所有 `dragHandle` 手柄；实时公式与浮标中的 `a_b` 下标由运行时渲染为 `<sub>`；考点目录自动将 `definition`/`derivation` 等类型映射为中文标签。
 
 保留定义、推导、边界条件和完整数表。正文用 Newsreader 与中文宋体，控件用 Inter 与中文无衬线，读数用 JetBrains Mono。公式使用随包 KaTeX，支持行内 `\(...\)` 与独立 `\[...\]`。可操作表格提供表头、标题及可键盘聚焦的按钮（多模块汇总表须含明确的 `物理量（单位）` 列）。图例通过 `spec.legend` 指定语义（声明了 `ghost` 项时运行时自动去重），数值读数通过 `spec.readout(frame)` 提供。

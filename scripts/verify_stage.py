@@ -285,12 +285,15 @@ def check_coral(page, shot, primary, dpr, errors):
             cues = state.get('cues') or []
             if cues:
                 cue_shots = []
+                hd_stage_shots = []
                 cue_pixels_by_sec = {}
                 for c_idx, cue in enumerate(cues):
                     cid = cue['id']
                     c_state = page.evaluate("id => window.__dimensifyTest.goToCue(id)", cid)
                     page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
                     require(c_state.get('cue') == cid, f'cue {cid} active')
+                    parity = page.evaluate("id => window.__dimensifyTest.checkFocusParity(id)", cid)
+                    require(parity['ok'], f"cue {cid} focus parity: missing={parity.get('missing')} hidden={parity.get('hidden')}")
                     if has_chart:
                         require(page.evaluate("() => window.__dimensifyTest.checkChartSync()"), f'chart syncs at cue {cid}')
                     cue_ux = page.evaluate("""() => {
@@ -322,6 +325,9 @@ def check_coral(page, shot, primary, dpr, errors):
                     c_path = shot.with_name(f'cue-{c_idx + 1:02d}-{cid}.png')
                     page.screenshot(path=str(c_path))
                     cue_shots.append((f"{c_idx + 1:02d} {cid}", c_path))
+                    hd_path = shot.with_name(f'cue-hd-{c_idx + 1:02d}-{cid}.png')
+                    page.locator('.cb-viewport').screenshot(path=str(hd_path))
+                    hd_stage_shots.append((f"{c_idx + 1:02d} {cid} · {cue.get('label', '')}", hd_path))
                 for sec_id, sec_px in cue_pixels_by_sec.items():
                     if len(sec_px) >= 2:
                         max_d = max(png_mean_abs_diff(sec_px[0], p) for p in sec_px[1:])
@@ -342,6 +348,24 @@ def check_coral(page, shot, primary, dpr, errors):
                             cim_rgb.thumbnail((cw - 4, ch - 4), Image.Resampling.LANCZOS)
                             csheet.paste(cim_rgb, (x0 + (cw - cim_rgb.width) // 2, y0 + hh + (ch - cim_rgb.height) // 2))
                     csheet.save(shot.with_name('cues-contact.png'))
+                if hd_stage_shots:
+                    cw, ch, hh = 640, 400, 30
+                    for batch_idx in range(0, len(hd_stage_shots), 4):
+                        batch = hd_stage_shots[batch_idx:batch_idx + 4]
+                        cols = 2
+                        rows_n = (len(batch) + 1) // 2
+                        hsheet = Image.new('RGB', (cols * cw, rows_n * (ch + hh)), (24, 28, 36))
+                        hdraw = ImageDraw.Draw(hsheet)
+                        for idx_b, (lbl, pth) in enumerate(batch):
+                            r_b, c_b = divmod(idx_b, cols)
+                            x0, y0 = c_b * cw, r_b * (ch + hh)
+                            hdraw.rectangle([x0, y0, x0 + cw, y0 + hh], fill=(38, 44, 56))
+                            hdraw.text((x0 + 10, y0 + 8), lbl, fill=(240, 244, 248))
+                            with Image.open(pth) as him:
+                                him_rgb = him.convert('RGB')
+                                him_rgb.thumbnail((cw - 6, ch - 6), Image.Resampling.LANCZOS)
+                                hsheet.paste(him_rgb, (x0 + (cw - him_rgb.width) // 2, y0 + hh + (ch - him_rgb.height) // 2))
+                        hsheet.save(shot.with_name(f'cues-stage-hd-{batch_idx // 4 + 1}.png'))
             if has_chart:
                 page.locator('.cb-chart-toggle').click()
             if sections:

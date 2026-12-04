@@ -54,7 +54,7 @@ body:has(.cb) { margin: 0; }
 .cb-reader section p { margin: 12px 0; font: 400 16px/1.86 var(--serif); overflow-wrap: break-word; }
 .cb-definition { background: var(--surface); border: 1px solid var(--rule); border-left: 3px solid var(--stripe);
   margin: 18px 0; padding: 15px 19px 9px; }
-.cb-definition strong { font: 650 13px/1.5 var(--sans); color: var(--accent); }
+.cb-definition > strong:first-child { font: 650 13px/1.5 var(--sans); color: var(--accent); display: block; margin-bottom: 4px; }
 .cb-definition p { margin: 6px 0 !important; }
 .cb .katex { font-size: 1.06em; }
 .cb .katex-display { overflow: auto hidden; padding: .18em 0; margin: .8em 0; scrollbar-width: thin; }
@@ -121,6 +121,12 @@ body:has(.cb) { margin: 0; }
 .cb-note.is-edge { background: var(--paper); color: var(--accent); border: 1px solid var(--accent);
   padding: 1px 5px; font: 650 11px/1.25 var(--mono); border-radius: 999px; }
 .cb-note.is-edge::after { display: none; }
+.cb-note.is-hud {
+  left: 12px; top: 8px; transform: none; max-width: calc(100% - 210px);
+  background: color-mix(in srgb, var(--surface) 90%, transparent); color: var(--ink);
+  border: 1px solid var(--rule); padding: 3px 9px; font: 600 11.5px/1.35 var(--mono); border-radius: 4px;
+}
+.cb-note.is-hud::after { display: none; }
 .cb-legend { flex-wrap: wrap; border-block: 1px solid var(--rule); display: flex; align-items:center; gap: 13px; padding: 9px 20px; font-size: 12px; }
 .cb-legend-items { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 13px; }
 .cb-legend span { display: inline-flex; align-items: center; gap: 5px; }
@@ -235,12 +241,25 @@ body:has(.cb) { margin: 0; }
   background: var(--blush); color: var(--accent); border-color: var(--accent); font-weight: 650;
 }
 .cb-cue {
-  border-left: 2.5px solid transparent; padding-left: 12px; margin-left: -14.5px;
-  transition: border-color 180ms ease;
+  border-left: 2.5px solid transparent; padding: 2px 8px 4px 12px; margin-left: -14.5px; border-radius: 0 6px 6px 0;
+  transition: border-color 180ms ease, background-color 180ms ease;
 }
-.cb-cue.is-cue-active { border-left-color: var(--stripe); }
+.cb-cue.is-cue-active { border-left-color: var(--stripe); background: color-mix(in srgb, var(--surface) 62%, transparent); }
 .cb-cue.is-cue-ancestor { border-left-color: color-mix(in srgb, var(--stripe) 40%, transparent); }
 .cb-cue .cb-cue.is-sub { margin-left: 2px; padding-left: 12px; }
+.cb-cue-badge {
+  display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; vertical-align: middle;
+  border: 1px solid var(--rule); border-radius: 999px; padding: 1px 8px;
+  font: 550 11px/1.4 var(--sans); background: var(--surface); color: var(--muted);
+}
+.cb-cue-badge[aria-pressed=true], .cb-cue.is-cue-active .cb-cue-badge {
+  background: var(--blush); color: var(--accent); border-color: var(--accent); font-weight: 650;
+}
+.cb-ref {
+  display: inline; padding: 0 2px; border: 0; border-bottom: 1.5px dotted var(--stripe);
+  border-radius: 2px; color: inherit; font: inherit; background: color-mix(in srgb, var(--blush) 28%, transparent);
+}
+.cb-ref:hover, .cb-ref.is-linked { background: var(--blush); color: var(--accent); border-bottom-style: solid; }
 .cb-preset-group, .cb-cond-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .cb-preset-btn, .cb-cond-chip, .cb-cond-reset {
   border: 1px solid var(--rule); border-radius: 999px; padding: 2px 9px; font-size: 11px; line-height: 1.45; background: var(--panel);
@@ -395,7 +414,7 @@ aside.cb-warning {
   margin: 16px 0; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--stripe) 45%, var(--rule));
   border-left: 3px solid var(--stripe); background: color-mix(in srgb, var(--blush) 45%, var(--surface));
 }
-aside.cb-warning strong { display: block; font: 650 12.5px/1.5 var(--sans); color: var(--accent); margin-bottom: 4px; }
+aside.cb-warning > strong:first-child { display: block; font: 650 12.5px/1.5 var(--sans); color: var(--accent); margin-bottom: 4px; }
 aside.cb-warning p { margin: 4px 0 !important; font-size: 14.5px !important; }
 .cb-algo {
   margin: 16px 0; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 5px;
