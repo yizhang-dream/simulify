@@ -1,28 +1,10 @@
 import { createStage } from './stage.js';
 import {
   arThicknessNm, DEFAULTS, doubleSlitIntensity, doubleSlitSummary,
-  LAMBDA_DIFF_UM, LAMBDA_Q3_NM, malusThreePolarizers, newtonDarkRingRadiusMm,
-  q3LastVisibleIntensity, singleSlitIntensity, sinc,
+  LAMBDA_DIFF_UM, malusThreePolarizers, newtonDarkRingRadiusMm,
+  singleSlitIntensity, sinc,
 } from './model.js';
-
-const tableHtml = `
-  <div class="cb-table" role="region" aria-labelledby="optics-summary-caption" tabindex="0">
-    <table data-table="distribution">
-      <caption id="optics-summary-caption">表 24.1　Lecture 24 四大核心实验定量核验（点选行播放对应演化）</caption>
-      <thead><tr><th>实验模块</th><th>关键参数</th><th>物理量（单位）</th><th>当前值</th><th>对照值</th></tr></thead>
-      <tbody>
-        <tr><th><button type="button" data-step="0">24.1 薄膜</button></th><td></td><td></td><td></td><td></td></tr>
-        <tr><th><button type="button" data-step="1">24.2 单缝</button></th><td></td><td></td><td></td><td></td></tr>
-        <tr><th><button type="button" data-step="2">24.3 双缝</button></th><td></td><td></td><td></td><td></td></tr>
-        <tr><th><button type="button" data-step="3">24.4 偏振</button></th><td></td><td></td><td></td><td></td></tr>
-      </tbody>
-    </table>
-  </div>`;
-
-const stateChips = ['牛顿环剖切', '单缝波面', '双缝缺级', '横波偏振']
-  .map((label, i) => `<button type="button" class="cb-chip" data-state="${i}">M<sub>${i + 1}</sub> ${label}</button>`).join('');
-
-const Q3 = doubleSlitSummary(0.70, 4.0, LAMBDA_DIFF_UM);
+import { COVERAGE, GLOSSARY, SECTIONS_HTML } from './content.js';
 
 export const book = {
   title: '波动光学：从薄膜干涉到三维偏振',
@@ -37,42 +19,8 @@ export const book = {
   ghostLegend: '对照参考',
   sectionForTime: t => Math.min(3, Math.floor(t >= 3.999 ? 3 : t)),
   tickLabels: ['0 薄膜', '1 单缝', '2 双缝', '3 偏振', '4 终态'],
-  glossary: {
-    halfWaveLoss: {
-      title: '半波损失（Half-Wave Phase Shift）',
-      body: '光从光疏介质近法向入射到光密介质反射时，反射波相位突变 π（等价光程差 λ/2）。',
-      section: 'film',
-      sectionNumber: '24.1',
-    },
-    fraunhofer: {
-      title: '夫琅禾费衍射（Fraunhofer Diffraction）',
-      body: '光源与接收屏有效位于无穷远（或置于透镜焦平面），入射与衍射波面均可视为平面波的远场极限。',
-      section: 'single',
-      sectionNumber: '24.2',
-    },
-    missingOrder: {
-      title: '双缝缺级（Missing Order）',
-      body: '当双缝干涉极大条件 d sinθ = mλ 与单缝衍射极小条件 a sinθ = kλ 同时满足时，该级干涉明纹因包络为零而消失（m/k = d/a）。',
-      section: 'double',
-      sectionNumber: '24.3',
-    },
-    malus: {
-      title: '马吕斯定律（Malus’s Law）',
-      body: '线偏振光通过检偏器后，透射光强为 I = I₀ cos²θ，其中 θ 为入射偏振方向与检偏器透振轴夹角。',
-      section: 'polar',
-      sectionNumber: '24.4',
-    },
-  },
-  coverage: [
-    { kind: 'definition', label: '薄膜光程差公式与等厚条纹、等倾条纹判据', section: 'film' },
-    { kind: 'example', label: '牛顿环暗环半径与 MgF₂ 增透膜对比算例', section: 'film' },
-    { kind: 'derivation', label: '单缝积分推导 sinc²(β) 与三维相量螺旋闭合', section: 'single' },
-    { kind: 'concept', label: 'p.26 缝宽减半与中央明纹加宽', section: 'single' },
-    { kind: 'derivation', label: '双缝调制公式与缺级比 m/k = d/a', section: 'double' },
-    { kind: 'homework', label: 'Assignment 09 Q3：d/a = 4 缺级与末级光强 8/(25π²)', section: 'double' },
-    { kind: 'physics', label: '横波三维矢量关系 E ⊥ B ⊥ k', section: 'polar' },
-    { kind: 'example', label: 'p.40 / Q4 三片偏振片 45° 复明 I₃ = I₀/8', section: 'polar' },
-  ],
+  glossary: GLOSSARY,
+  coverage: COVERAGE,
   presets: [
     { label: '默认牛顿环', section: 'film', patch: { filmLambdaNm: 550, lensR: 2.0 }, ghost: false, time: 0.45, active: s => Math.abs(s.params.filmLambdaNm - 550) < 1e-3 && Math.abs(s.params.lensR - 2.0) < 1e-3 },
     { label: '蓝光 λ=450 nm', section: 'film', patch: { filmLambdaNm: 450 }, ghost: true, time: 0.45, active: s => Math.abs(s.params.filmLambdaNm - 450) < 1e-3 },
@@ -197,16 +145,7 @@ export const book = {
         { key: 'hazard', label: '下表面反射光（含半波损失）' },
         { key: 'pillar', label: '平凸透镜与平板剖切' },
       ],
-      html: String.raw`<p>当单色光以入射角 \(i\) 照射折射率为 \(n_2\)、厚度为 \(e\) 的薄膜时，上下表面两束反射光的光程差包含界面反射产生的<button type="button" class="cb-term" data-term="halfWaveLoss">半波损失</button> \(\delta'\in\{0,\lambda/2\}\)：</p>
-      \[\delta = 2e\sqrt{n_2^2-n_1^2\sin^2 i}+\delta',\qquad n_1\sin i=n_2\sin r.\]
-      <p>依据变量是厚度 \(e\) 还是倾角 \(i\)，薄膜干涉分为两类典型条纹：<strong>等厚条纹</strong>对应平行光入射厚度变化的劈尖或空气隙（\(i\) 恒定），同一条纹对应相同厚度，相邻暗纹厚度差 \(\Delta e=\lambda/(2n_2)\)；<strong>等倾条纹</strong>对应平行平面薄膜（\(e\) 恒定、入射角 \(i\) 变化），相同倾角光线经透镜汇聚为内疏外密的同心圆环。</p>
-      <p class="cb-chips">${stateChips}</p>
-      <p>右图展示牛顿环等厚干涉实验台：封闭平凸透镜与平板间形成径向空气隙 \(e(r)\approx r^2/(2R)\)。光线在透镜下表面（玻璃→空气）反射无半波损失，在平板上表面（空气→玻璃）反射产生 \(\pi\) 半波损失，因此中心 \(r=0\) 处恒为暗斑，第 \(k\) 级暗环与明环半径分别为 \(r_k=\sqrt{kR\lambda}\)、\(r_k'=\sqrt{(k-\tfrac12)R\lambda}\)。</p>
-      <p>调节 <label class="cb-slider">入射波长 λ <input data-param="filmLambdaNm" type="range" min="400" max="700" step="5" value="550"><output>550 nm</output></label> 与 <label class="cb-slider">透镜曲率半径 R <input data-param="lensR" type="range" min="1.0" max="4.0" step="0.1" value="2.0"><output>2.0 m</output></label>，实时得第一暗环半径 <output data-live="r1">r₁ = 1.049 mm</output>。</p>
-      <aside class="cb-definition"><strong>对比算例 · MgF₂ 增透膜（Lecture 24 p.6）</strong>
-      <p>与牛顿环（仅单面有半波损失）不同，若在空气（\(n_1=1\)）与玻璃（\(n_2=1.52\)）之间镀一层折射率 \(n_f=1.38\) 的 \(\mathrm{MgF_2}\) 增透膜，因 \(n_1 &lt; n_f &lt; n_2\)，上下两表面均由光疏射向光密，半波损失相互抵消（\(\delta'=0\)）。垂直入射时，最小相消厚度为：</p>
-      \[d_{\min}=\frac{\lambda}{4n_f}\approx \htmlData{sym-state=0}{\text{99.6 nm}}\quad(\lambda=550\,\mathrm{nm}).\]
-      <p>随上方当前波长 \(\lambda\) 联动换算：<output data-live="ar">λ = 550 nm 时 MgF₂ 增透膜厚 d_min = 99.6 nm</output>。</p></aside>`,
+      html: SECTIONS_HTML.film,
     },
     {
       id: 'single',
@@ -224,17 +163,7 @@ export const book = {
         { key: 'transit', label: '远屏光强与相量螺旋' },
         { key: 'hazard', label: '狭缝挡板' },
       ],
-      html: String.raw`<p>在<button type="button" class="cb-term" data-term="fraunhofer">夫琅禾费衍射</button>条件下，取入射波长 \(\lambda = 501.5\,\mathrm{nm}\)，以缝中心为原点，位置 \(y\in[-a/2,a/2]\) 处的子波相位为 \(\phi(y)=(2\pi/\lambda)y\sin\theta\)。沿缝宽积分得远屏光强：</p>
-      \[\beta=\frac{\pi \htmlData{sym-param=slitWidthUm}{a}\sin\theta}{\lambda},\qquad I(\theta)=I_{\max}\left(\frac{\sin\beta}{\beta}\right)^2.\]
-      <details class="cb-proof"><summary>展开推导：子波积分如何给出 sinc²(β) 与相量螺旋闭合？</summary>
-      <p>将缝宽分成无穷多窄带 \(dy\)，复振幅微元 \(dE\propto e^{i\phi(y)}dy\)。沿缝宽积分得 \(E(\theta)\propto \int_{-a/2}^{a/2}e^{i(2\pi/\lambda)y\sin\theta}dy = a\,\frac{\sin\beta}{\beta}\)，光强正比于 \(|E|^2\) 即得 \(\mathrm{sinc}^2(\beta)\)。</p>
-      <p>右图上方的三维曲线把每一小段 \(dE\) 首尾相接，沿缝坐标 \(s=2y/a\in[-1,1]\) 展开为螺旋 \((\operatorname{Re}E,\operatorname{Im}E,s)\)，并用黑色直弦连接首尾表示合振幅 \(|E|\)：当 \(\beta=k\pi\)（\(k=\pm 1,\pm 2,\dots\)）时，相量首尾在水平面投影闭合，合振幅为零，远屏出现暗纹。</p></details>
-      <p>拖动探测方向 <label class="cb-slider">观测角 sinθ <input data-param="probeSin" type="range" min="-0.95" max="0.95" step="0.01" value="0.25"><output>0.25</output></label> 直接驱动三维相量螺旋与远屏竖直探针（<output data-live="phasor">β = 0.70π · I/I₀ = 0.135</output>），也可拖动剖切面 <label class="cb-slider">剖切 x <input data-param="cutX" type="range" min="-1.4" max="2.0" step="0.05" value="1.55"><output>1.55</output></label> 观察波前内部振幅分布。</p>
-      <aside class="cb-predict" data-predict="slit" data-answer="0"><strong>思考题 · Lecture 24 p.26 概念检查</strong>
-      <p>将单缝宽度 \(a\) 由 \(1.40\,\mu\mathrm m\) 减半至 \(0.70\,\mu\mathrm m\)（波长 \(\lambda\) 不变），中央明纹的角宽度 \(\Delta(\sin\theta)=2\lambda/a\) 会如何变化？</p>
-      <div class="cb-predict-opts"><button type="button" data-opt="0">加宽（变为 2 倍）</button><button type="button" data-opt="1">变窄（变为一半）</button><button type="button" data-opt="2">保持不变</button></div>
-      <div class="cb-predict-feedback" hidden></div></aside>
-      <p>调节 <label class="cb-slider">缝宽 a <input data-param="slitWidthUm" type="range" min="0.50" max="2.00" step="0.05" value="1.40"><output>1.40 μm</output></label>，当前 <output data-live="slitWidth">Δ(sinθ) = 0.716</output>，开启「显示对照」可在远屏同一位置对比默认缝宽的参考包络。</p>`,
+      html: SECTIONS_HTML.single,
     },
     {
       id: 'double',
@@ -252,14 +181,7 @@ export const book = {
         { key: 'pillar', label: '三维叠加波面与单缝包络' },
         { key: 'hazard', label: '狭缝与中央隔板' },
       ],
-      html: String.raw`<p>在 §24.2 单缝的基础上插入不透光中央隔板，形成两条宽为 \(a\)、中心距为 \(d\) 的狭缝。远屏光强是双缝干涉项与单缝衍射包络的乘积：</p>
-      \[\frac{I}{I_{\max}}=\cos^2\!\left(\frac{\pi d\sin\theta}{\lambda}\right)\left[\frac{\sin\beta}{\beta}\right]^2.\]
-      <p>当整数干涉级次 \(d\sin\theta=m\lambda\) 恰好落入单缝暗纹 \(a\sin\theta=k\lambda\) 时，发生<button type="button" class="cb-term" data-term="missingOrder">缺级现象</button>，满足 \(m/k=\htmlData{sym-param=slitRatio}{d/a}\)。右图远屏同时绘制双缝光强与当前单缝包络，并在真实角位置标注缺级。</p>
-      <aside class="cb-warning"><strong>作业核验 · Assignment 09 Q3（d/a = 4）</strong>
-      <p>取 \(\lambda=${LAMBDA_Q3_NM}\,\mathrm{nm}\)、\(a=0.70\,\mu\mathrm m\)、\(d=2.80\,\mu\mathrm m\)（\(d/a=4\)）。</p>
-      <p>由 \(|\sin\theta|\le 1\) 得截止级次 \(|m|\le \lfloor d/\lambda \rfloor = \lfloor 2800/501.5\rfloor = ${Q3.mMax}\)；因 \(d/a=4\)，缺去 \(m=\pm ${Q3.missing[0]}\) 后共 \(11-2=${Q3.visibleCount}\) 条可见明纹。最外侧 \(m=\pm ${Q3.lastVisibleOrder}\) 处 \(\sin\theta=${Q3.lastVisibleOrder}\lambda/d\)，代入 \(\beta=\frac{\pi a\sin\theta}{\lambda}=\frac{5\pi}{4}\)，得相对光强 \(I/I_{\max}=\mathrm{sinc}^2(5\pi/4)=8/(25\pi^2)\approx ${q3LastVisibleIntensity().toFixed(4)}\)。</p></aside>
-      <p>调节 <label class="cb-slider">缝距比 d/a <input data-param="slitRatio" type="range" min="2.5" max="8.0" step="0.1" value="6.0"><output>6.0</output></label>，实时得 <output data-live="double">截止 m ≤ 16 · 缺级 ±6 · 可见 31 条</output>。</p>
-      ${tableHtml}`,
+      html: SECTIONS_HTML.double,
     },
     {
       id: 'polar',
@@ -277,23 +199,7 @@ export const book = {
         { key: 'hazard', label: '磁场矢量 B' },
         { key: 'pillar', label: '偏振片 P₁ / P₂ / P₃' },
       ],
-      html: String.raw`<p>电磁波是横波，电场 \(\mathbf E\)、磁场 \(\mathbf B\) 与传播方向 \(\mathbf k\) 在三维空间中满足右手螺旋关系 \(\mathbf E\times\mathbf B\parallel \mathbf k\) 且两两正交。入射自然光由多个等概率随机偏振方位与相位的横波叠加而成（右图 \(P_1\) 左侧以 0°、60°、120° 三组正交 \(\mathbf E,\mathbf B\) 示意）。</p>
-      <p>自然光经竖直起偏器 \(P_1\) 后强度减半（\(I_1=I_0/2\)）。在 \(P_1\) 与水平检偏器 \(P_3\) 之间插入透振轴转角为 \(\phi\) 的 \(P_2\)，连续两次应用<button type="button" class="cb-term" data-term="malus">马吕斯定律</button>：</p>
-      \[I_3 = \frac{I_0}{2}\cos^2\htmlData{sym-param=midAngle}{\phi}\,\sin^2\htmlData{sym-param=midAngle}{\phi}=\frac{I_0}{8}\sin^2(2\htmlData{sym-param=midAngle}{\phi}).\]
-      <aside class="cb-predict" data-predict="polar" data-answer="1"><strong>思考题 · Lecture 24 p.40 / Q4</strong>
-      <p>两片正交偏振片（\(P_1\perp P_3\)）本应完全消光。若在中间插入一片 \(45^\circ\) 偏振片 \(P_2\)，最终透射光强 \(I_3/I_0\) 是多少？</p>
-      <div class="cb-predict-opts"><button type="button" data-opt="0">0（依然完全消光）</button><button type="button" data-opt="1">1/8 = 0.125</button><button type="button" data-opt="2">1/4 = 0.250</button></div>
-      <div class="cb-predict-feedback" hidden></div></aside>
-      <p>直接拖拽 3D 舞台中 \(P_2\) 环上的珊瑚球，或拖动滑块 <label class="cb-slider">P₂ 转角 φ <input data-param="midAngle" type="range" min="0" max="90" step="1" value="45"><output>45°</output></label>，实时得 <output data-live="polar">I₃/I₀ = 0.1250</output>。</p>
-      <div class="cb-algo" aria-label="三片偏振片透射级联过程">
-        <div class="cb-algo-title">级联透射流程（与右图相位同步高亮）</div>
-        <div class="cb-algo-line" data-algo-phase="0">自然光多方位入射：0° / 60° / 120° 等概率横波沿 k 轴射向 P₁</div>
-        <div class="cb-algo-line" data-algo-phase="1">P₁ 竖直起偏：仅保留竖直分量 E₁ = E₀/√2，B₁ 沿水平轴</div>
-        <div class="cb-algo-line" data-algo-phase="2">P₂ 偏转投影：按转角 φ 投影出 E₂ = E₁ cosφ，旋转偏振面</div>
-        <div class="cb-algo-line" data-algo-phase="3">P₃ 水平复明：向水平轴二次投影得 E₃ = E₁ cosφ sinφ，I₃ = (I₀/8)sin²(2φ)</div>
-      </div>
-      <details class="cb-proof"><summary>展开证明：为什么 φ = 45° 时透射光强恰好为 I₀/8？</summary>
-      <p>设 \(P_1\) 透出竖直振幅 \(E_1=E_0/\sqrt{2}\)。经 \(P_2(\phi)\) 投影后振幅为 \(E_2=E_1\cos\phi\)，方向沿 \((\cos\phi\,\hat y+\sin\phi\,\hat z)\)。再经水平 \(P_3(90^\circ)\) 取 \(\hat z\) 分量得 \(E_3=E_2\sin\phi=\frac{E_0}{\sqrt{8}}\sin(2\phi)\)，平方即得 \(I_3=\frac{I_0}{8}\sin^2(2\phi)\)。</p></details>`,
+      html: SECTIONS_HTML.polar,
     },
   ],
   bind(reader, api) {

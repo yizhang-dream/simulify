@@ -239,13 +239,16 @@ print('OK')
   const jargonRe = /鬼影|钉为基线|活影片|四拍因果|先猜后演/;
   for (const rel of [
     'kit/coral-book-4d.js', 'kit/film-book.js',
-    'examples/physics-wave-optics/book.js', 'examples/physics-wave-optics/stage.js',
+    'examples/physics-wave-optics/book.js', 'examples/physics-wave-optics/content.js', 'examples/physics-wave-optics/stage.js',
     'examples/rl-ch1-book/book.js', 'examples/rl-ch1-book/content.js', 'examples/rl-ch1-book/stage.js',
     'examples/rl-ch1-filmbook/book.js',
   ]) {
     const txt = fs.readFileSync(path.join(ROOT, rel), 'utf8');
     assert.ok(!jargonRe.test(txt), `unexpected AI jargon in ${rel}`);
   }
+  const opticsContent = fs.readFileSync(path.join(ROOT, 'examples/physics-wave-optics/content.js'), 'utf8');
+  const opticsCjkCount = (opticsContent.match(/[\u4e00-\u9fff]/g) || []).length;
+  assert.ok(opticsCjkCount >= 6000, `expected deep textbook density (>=6000 CJK chars), got ${opticsCjkCount}`);
   const { book: opticsBook } = await import('../examples/physics-wave-optics/book.js');
   assert.equal(opticsBook.timeMode, 'section-loop');
   assert.ok(typeof opticsBook.sectionForTime === 'function');
