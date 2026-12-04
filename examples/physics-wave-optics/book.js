@@ -1,8 +1,9 @@
 import { createStage } from './stage.js';
 import {
   arThicknessNm, DEFAULTS, doubleSlitIntensity, doubleSlitSummary,
-  LAMBDA_DIFF_UM, malusThreePolarizers, newtonDarkRingRadiusMm,
-  singleSlitIntensity, sinc,
+  LAMBDA_DIFF_UM, malusNCascade, malusThreePolarizers, newtonDarkRingRadiusMm,
+  obliqueFilmOpticalPath, singleSlitIntensity, sinc, threeLayerReflection,
+  wavelengthInMediumNm,
 } from './model.js';
 import { COVERAGE, GLOSSARY, SECTIONS_HTML } from './content.js';
 
@@ -41,11 +42,23 @@ export const book = {
   activeConditions(s) {
     const p = s.params;
     const out = [];
+    if (Math.abs(p.filmN - DEFAULTS.filmN) > 0.01) {
+      out.push({ section: 'film', label: `n=${p.filmN.toFixed(2)}`, reset: { filmN: DEFAULTS.filmN } });
+    }
+    if (Math.abs(p.incidentDeg - DEFAULTS.incidentDeg) > 0.5) {
+      out.push({ section: 'film', label: `i=${Math.round(p.incidentDeg)}°`, reset: { incidentDeg: DEFAULTS.incidentDeg } });
+    }
     if (Math.abs(p.filmLambdaNm - DEFAULTS.filmLambdaNm) > 1) {
       out.push({ section: 'film', label: `λ=${Math.round(p.filmLambdaNm)} nm`, reset: { filmLambdaNm: DEFAULTS.filmLambdaNm } });
     }
     if (Math.abs(p.lensR - DEFAULTS.lensR) > 0.05) {
       out.push({ section: 'film', label: `R=${p.lensR.toFixed(1)} m`, reset: { lensR: DEFAULTS.lensR } });
+    }
+    if (Math.abs(p.newtonN - DEFAULTS.newtonN) > 0.01) {
+      out.push({ section: 'film', label: `液隙 n=${p.newtonN.toFixed(2)}`, reset: { newtonN: DEFAULTS.newtonN } });
+    }
+    if (Math.abs(p.lensLiftUm - DEFAULTS.lensLiftUm) > 0.01) {
+      out.push({ section: 'film', label: `抬高 ${p.lensLiftUm.toFixed(2)} μm`, reset: { lensLiftUm: DEFAULTS.lensLiftUm } });
     }
     if (Math.abs(p.slitWidthUm - DEFAULTS.slitWidthUm) > 1e-3) {
       out.push({ sections: ['single', 'double'], label: `a=${p.slitWidthUm.toFixed(2)} μm`, reset: { slitWidthUm: DEFAULTS.slitWidthUm } });
@@ -56,21 +69,63 @@ export const book = {
     if (Math.abs(p.midAngle - DEFAULTS.midAngle) > 0.5) {
       out.push({ section: 'polar', label: `φ=${Math.round(p.midAngle)}°`, reset: { midAngle: DEFAULTS.midAngle } });
     }
+    if (Math.round(p.polarCount) !== DEFAULTS.polarCount) {
+      out.push({ section: 'polar', label: `N=${Math.round(p.polarCount)} 片`, reset: { polarCount: DEFAULTS.polarCount } });
+    }
     return out;
   },
   chart(snap, baseSnap, ghost) {
     if (snap.step === 0) {
+      if (snap.cue === 'film-wavelength') {
+        const nVals = Array.from({ length: 21 }, (_, i) => 1.0 + i * 0.05);
+        return {
+          title: '介质波长压缩 λₙ(n)',
+          xAxis: { label: '介质折射率 n（拖动调节）', ticks: ['1.0', '1.25', '1.5', '1.75', '2.0'] },
+          yAxis: { min: 200, max: 700 },
+          scrub: { param: 'filmN', min: 1.0, max: 2.0, step: 0.05 },
+          markerValue: snap.params.filmN,
+          series: [{
+            label: 'λₙ (nm)',
+            values: nVals.map(n => wavelengthInMediumNm(snap.params.filmLambdaNm, n)),
+            baseValues: ghost && baseSnap ? nVals.map(n => wavelengthInMediumNm(baseSnap.params.filmLambdaNm, n)) : null,
+            color: 'var(--stripe)',
+          }],
+        };
+      }
+      if (snap.cue === 'film-oblique') {
+        const iVals = Array.from({ length: 26 }, (_, idx) => idx * 3);
+        return {
+          title: '斜入射几何光程差 δ(i)',
+          xAxis: { label: '空气入射角 i（拖动调节）', ticks: ['0°', '25°', '50°', '75°'] },
+          yAxis: { min: 0, max: 3.0 },
+          scrub: { param: 'incidentDeg', min: 0, max: 75, step: 1 },
+          markerValue: snap.params.incidentDeg,
+          series: [
+            {
+              label: '正确 δ (μm)',
+              values: iVals.map(deg => obliqueFilmOpticalPath(snap.params.filmThicknessUm, 1.0, snap.params.filmN, deg).geomOpdUm),
+              baseValues: ghost && baseSnap ? iVals.map(deg => obliqueFilmOpticalPath(baseSnap.params.filmThicknessUm, 1.0, baseSnap.params.filmN, deg).geomOpdUm) : null,
+              color: 'var(--stripe)',
+            },
+            {
+              label: '漏掉 AD (2n₂AB)',
+              values: iVals.map(deg => obliqueFilmOpticalPath(snap.params.filmThicknessUm, 1.0, snap.params.filmN, deg).wrongOpdUm),
+              color: 'var(--ink)',
+            },
+          ],
+        };
+      }
       const lamVals = Array.from({ length: 25 }, (_, i) => 400 + (300 * i) / 24);
       return {
         title: '牛顿环第一暗环半径 r₁(λ)',
         xAxis: { label: '入射波长 λ (nm，拖动调节)', ticks: ['400', '500', '600', '700'] },
-        yAxis: { min: 0.6, max: 1.8 },
+        yAxis: { min: 0, max: 1.8 },
         scrub: { param: 'filmLambdaNm', min: 400, max: 700, step: 5 },
         markerValue: snap.params.filmLambdaNm,
         series: [{
           label: 'r₁ (mm)',
-          values: lamVals.map(lam => newtonDarkRingRadiusMm(1, snap.params.lensR, lam)),
-          baseValues: ghost && baseSnap ? lamVals.map(lam => newtonDarkRingRadiusMm(1, baseSnap.params.lensR, lam)) : null,
+          values: lamVals.map(lam => newtonDarkRingRadiusMm(1, snap.params.lensR, lam, snap.params.newtonN, snap.params.lensLiftUm)),
+          baseValues: ghost && baseSnap ? lamVals.map(lam => newtonDarkRingRadiusMm(1, baseSnap.params.lensR, lam, baseSnap.params.newtonN, baseSnap.params.lensLiftUm)) : null,
           color: 'var(--stripe)',
         }],
       };
@@ -113,6 +168,22 @@ export const book = {
         ],
       };
     }
+    if (snap.cue === 'polar-ncascade') {
+      const nVals = Array.from({ length: 12 }, (_, i) => i + 1);
+      return {
+        title: 'N 片小步级联透射率 Iₙ/I₀(N)',
+        xAxis: { label: '中间偏振片数量 N（拖动调节）', ticks: ['1', '4', '8', '12'] },
+        yAxis: { min: 0, max: 0.55 },
+        scrub: { param: 'polarCount', min: 1, max: 12, step: 1 },
+        markerValue: snap.params.polarCount,
+        series: [{
+          label: 'Iₙ / I₀',
+          values: nVals.map(n => malusNCascade(n).ratioToI0),
+          baseValues: ghost && baseSnap ? nVals.map(() => malusNCascade(baseSnap.params.polarCount).ratioToI0) : null,
+          color: 'var(--stripe)',
+        }],
+      };
+    }
     const angles = Array.from({ length: 37 }, (_, i) => i * 2.5);
     return {
       title: '三片偏振片透射率 I₃/I₀(φ)',
@@ -143,7 +214,58 @@ export const book = {
       legend: [
         { key: 'transit', label: '入射与上表面反射光' },
         { key: 'hazard', label: '下表面反射光（含半波损失）' },
-        { key: 'pillar', label: '平凸透镜与平板剖切' },
+        { key: 'pillar', label: '介质薄膜与平板剖切' },
+      ],
+      cues: [
+        {
+          id: 'film-wavelength',
+          label: '1 介质波长',
+          figure: '介质中的波长压缩 λₙ = λ₀ / n',
+          guide: '拖动折射率 n，观察光波进入介质后波长实时压缩与光程 L = nl',
+          compass: { mode: 'axes', labels: ['x', 'E', 'z'] },
+          time: 0.45,
+        },
+        {
+          id: 'film-oblique',
+          label: '2 斜入射 AD',
+          figure: '斜入射平行膜光程差与膜外补偿段 AD',
+          guide: '蓝色粗线标出膜外补偿段 AD 与等相位面 CD，拖动倾角 i 观察 cos r 反转',
+          compass: { mode: 'axes', labels: ['x', 'y', 'z'] },
+          time: 0.45,
+        },
+        {
+          id: 'film-halfwave',
+          label: '3 半波损失',
+          figure: '三层折射率单调性与界面半波损失倒相',
+          guide: '切换三层介质构型，对比疏→密反射 π 倒相与双倒相抵消',
+          compass: { mode: 'axes', labels: ['x', 'y', 'E'] },
+          time: 0.45,
+        },
+        {
+          id: 'film-fringes',
+          label: '4 等厚/等倾',
+          figure: '等厚劈尖直条纹 vs 等倾平行板透镜焦面圆环',
+          guide: '切换等厚劈尖与等倾平行板，对比条纹定域位置与内疏外密分布',
+          compass: { mode: 'axes', labels: ['x', 'y', 'z'] },
+          time: 0.45,
+        },
+        {
+          id: 'film-newton',
+          label: '5 牛顿环',
+          figure: '平凸透镜空气劈三维剖切与上下表面反射光路',
+          guide: '切至正视看抛物面空气隙，调节液隙折射率或抬高 Δh 看条纹向心收缩',
+          compass: { mode: 'axes', labels: ['r', 'e', 'z'] },
+          time: 0.45,
+        },
+        {
+          id: 'film-ar',
+          label: '6 增透膜',
+          figure: 'MgF₂ 增透膜三层双倒相抵消与绿光相消设计',
+          guide: '上下界面同时半波损失互相抵消，仅剩几何光程差 2n₂d = λ/2',
+          patch: { filmStack: 1 },
+          compass: { mode: 'axes', labels: ['x', 'y', 'E'] },
+          time: 0.45,
+        },
       ],
       html: SECTIONS_HTML.film,
     },
@@ -163,6 +285,43 @@ export const book = {
         { key: 'transit', label: '远屏光强与相量螺旋' },
         { key: 'hazard', label: '狭缝挡板' },
       ],
+      cues: [
+        {
+          id: 'single-huygens',
+          label: '1 惠更斯次波',
+          figure: '惠更斯-菲涅耳次波点源与几何阴影弥散',
+          guide: '观察缝内 7 个次波点源的球面波阵面如何越过黑色几何阴影边界',
+          time: 1.55,
+        },
+        {
+          id: 'single-zones',
+          label: '2 半波带法',
+          figure: '菲涅耳半波带分割与相邻反相抵消',
+          guide: '切换 2/3/4 条半波带，对比偶数条两两完全抵消与奇数条余 1 次亮',
+          time: 1.55,
+        },
+        {
+          id: 'single-integral',
+          label: '3 sinc² 积分',
+          figure: '夫琅禾费单缝衍射三维波面与 sinc²(β) 光强分布',
+          guide: '观察远屏第一暗纹与次极大峰位向中心内移（β₁ = 1.430π）',
+          time: 1.55,
+        },
+        {
+          id: 'single-phasor',
+          label: '4 相量螺旋',
+          figure: '三维连续波面、前向远屏光强与复相量螺旋',
+          guide: '拖动 sinθ 观察相量螺旋卷曲闭合，或拖拽珊瑚球横向剖切波面',
+          time: 1.55,
+        },
+        {
+          id: 'single-halving',
+          label: '5 缝宽减半',
+          figure: '单缝缝宽减半（a = 1.40 → 0.70 μm）与中央角宽翻倍',
+          guide: '对比蓝灰默认参考线与珊瑚色当前曲线，直观验证角宽 2λ/a 反比律',
+          time: 1.55,
+        },
+      ],
       html: SECTIONS_HTML.single,
     },
     {
@@ -180,6 +339,37 @@ export const book = {
         { key: 'transit', label: '双缝调制光强' },
         { key: 'pillar', label: '三维叠加波面与单缝包络' },
         { key: 'hazard', label: '狭缝与中央隔板' },
+      ],
+      cues: [
+        {
+          id: 'double-factor',
+          label: '1 因式分解',
+          figure: '快变 cos²γ 干涉细纹 × 慢变 sinc²β 单缝包络',
+          guide: '蓝线为未调制 cos²γ 参考，深炭线为单缝包络，珊瑚线为两者乘积',
+          time: 2.55,
+        },
+        {
+          id: 'double-missing',
+          label: '2 缺级边界',
+          figure: '整数比、非整数有理比与 |sinθ| ≤ 1 视野截止',
+          guide: '切换 d/a = 4 / 3.5 / 6，观察两侧珊瑚立柱标出的物理视野截止',
+          time: 2.55,
+        },
+        {
+          id: 'double-q3',
+          label: '3 作业 Q3',
+          figure: 'Assignment 09 Q3：d/a = 4 缺级 ±4 与末级 m = ±5',
+          guide: '在远屏上数出中央 7 条明纹、m=±4 缺级空位与外侧 0.0324 旁瓣',
+          patch: { slitWidthUm: 0.70, slitRatio: 4.0 },
+          time: 2.55,
+        },
+        {
+          id: 'double-summary',
+          label: '4 实操汇总',
+          figure: '双缝调制交互探索与 Lecture 24 四模块汇总',
+          guide: '调节 d/a 滑块对比包络固定而干涉细纹滑移的效果',
+          time: 2.55,
+        },
       ],
       html: SECTIONS_HTML.double,
     },
@@ -199,6 +389,43 @@ export const book = {
         { key: 'hazard', label: '磁场矢量 B' },
         { key: 'pillar', label: '偏振片 P₁ / P₂ / P₃' },
       ],
+      cues: [
+        {
+          id: 'polar-transverse',
+          label: '1 纵波 vs 横波',
+          figure: '声波纵振（无偏振）vs 光波三维横波 E ⊥ B ⊥ k',
+          guide: '对比后轨沿 k 轴对称压缩的声波与前轨满足右手螺旋的电磁横波',
+          time: 3.45,
+        },
+        {
+          id: 'polar-natural',
+          label: '2 自然光减半',
+          figure: '六方位自然光入射经起偏器 P₁ 严格减半为 I₀/2',
+          guide: '左侧 6 组独立方位波列经 P₁ 投影后，仅剩竖直分量 E₁ = E₀/√2',
+          time: 3.45,
+        },
+        {
+          id: 'polar-three',
+          label: '3 三片复明',
+          figure: '三片偏振片矢量重置与 45° 最大复明 I₃ = I₀/8',
+          guide: '正交 P₁⊥P₃ 中插入 P₂(φ) 重置偏振方向，重新产生水平分量',
+          time: 3.45,
+        },
+        {
+          id: 'polar-ncascade',
+          label: '4 N 片螺旋导引',
+          figure: 'N 片小步转角偏振片螺旋隧道与无损 90° 旋转',
+          guide: '拖动 N 从 1 到 12，观察偏振面平缓扭转与透射率逼近 100% I₁',
+          time: 3.45,
+        },
+        {
+          id: 'polar-lab',
+          label: '5 三维实操',
+          figure: '多方位自然光入射、E ⊥ B ⊥ k 右手定则与 P₂ 转角实操',
+          guide: '直接在 3D 空间拖拽 P₂ 偏振片上的珊瑚球旋转 φ',
+          time: 3.45,
+        },
+      ],
       html: SECTIONS_HTML.polar,
     },
   ],
@@ -209,19 +436,34 @@ export const book = {
     const chips = all('[data-state]');
     const liveR1 = reader.querySelector('[data-live="r1"]');
     const liveAr = reader.querySelector('[data-live="ar"]');
+    const liveMediumLambda = reader.querySelector('[data-live="mediumLambda"]');
+    const liveOblique = reader.querySelector('[data-live="oblique"]');
+    const liveStack = reader.querySelector('[data-live="stack"]');
+    const liveFringe = reader.querySelector('[data-live="fringe"]');
+    const liveZones = reader.querySelector('[data-live="zones"]');
     const livePhasor = reader.querySelector('[data-live="phasor"]');
     const liveSlitWidth = reader.querySelector('[data-live="slitWidth"]');
     const liveDouble = reader.querySelector('[data-live="double"]');
+    const liveNCascade = reader.querySelector('[data-live="ncascade"]');
     const livePolar = reader.querySelector('[data-live="polar"]');
-    const comparativeParams = new Set(['filmLambdaNm', 'lensR', 'slitWidthUm', 'slitRatio', 'midAngle']);
+    const stackBtns = all('[data-stack]');
+    const fringeBtns = all('[data-fringe]');
+    const zoneBtns = all('[data-zones]');
+    const ratioBtns = all('[data-ratio-preset]');
+    const comparativeParams = new Set([
+      'filmN', 'incidentDeg', 'filmThicknessUm', 'filmLambdaNm', 'lensR', 'newtonN', 'lensLiftUm',
+      'slitWidthUm', 'slitRatio', 'midAngle', 'polarCount',
+    ]);
     let pinnedState = -1, prevStep = -1, verifyAnim = 0;
 
     const fmtSliderOut = (key, val) => {
       if (key === 'filmLambdaNm') return `${Math.round(val)} nm`;
+      if (key === 'filmN' || key === 'newtonN') return Number(val).toFixed(2);
+      if (key === 'incidentDeg' || key === 'midAngle') return `${Math.round(val)}°`;
+      if (key === 'filmThicknessUm' || key === 'lensLiftUm' || key === 'slitWidthUm') return `${Number(val).toFixed(2)} μm`;
       if (key === 'lensR') return `${Number(val).toFixed(1)} m`;
-      if (key === 'slitWidthUm') return `${Number(val).toFixed(2)} μm`;
       if (key === 'slitRatio') return Number(val).toFixed(1);
-      if (key === 'midAngle') return `${Math.round(val)}°`;
+      if (key === 'polarCount') return `${Math.round(val)} 片`;
       return Number(val).toFixed(2);
     };
 
@@ -285,6 +527,24 @@ export const book = {
         };
         return;
       }
+      if (b?.hasAttribute('data-stack')) {
+        api.setParams({ filmStack: Number(b.dataset.stack) });
+        return;
+      }
+      if (b?.hasAttribute('data-fringe')) {
+        api.setParams({ fringeMode: Number(b.dataset.fringe) });
+        return;
+      }
+      if (b?.hasAttribute('data-zones')) {
+        api.setParams({ zoneCount: Number(b.dataset.zones) });
+        return;
+      }
+      if (b?.hasAttribute('data-ratio-preset')) {
+        const ratio = Number(b.dataset.ratioPreset);
+        api.setParams({ slitRatio: ratio, slitWidthUm: ratio === 4 ? 0.70 : 1.40 });
+        api.setGhost(true);
+        return;
+      }
       if (b?.hasAttribute('data-state')) {
         const idx = Number(b.dataset.state);
         pinnedState = pinnedState === idx ? -1 : idx;
@@ -309,9 +569,36 @@ export const book = {
           if (document.activeElement !== input) input.value = String(v);
           input.nextElementSibling.value = fmtSliderOut(k, v);
         }
+        if (liveMediumLambda) {
+          const lamN = wavelengthInMediumNm(p.filmLambdaNm, p.filmN);
+          liveMediumLambda.textContent = `λₙ = ${lamN.toFixed(1)} nm`;
+        }
+        if (liveOblique) {
+          const ob = obliqueFilmOpticalPath(p.filmThicknessUm, 1.0, p.filmN, p.incidentDeg);
+          liveOblique.textContent = `r = ${ob.rDeg.toFixed(1)}° · δ = ${ob.geomOpdUm.toFixed(3)} μm`;
+        }
+        if (liveStack) {
+          const st = threeLayerReflection(p.filmStack);
+          liveStack.textContent = `净附加 δ' = ${st.netHalfWave > 0 ? 'λ/2' : '0'}`;
+        }
+        stackBtns.forEach(btn => btn.setAttribute('aria-pressed', String(Number(btn.dataset.stack) === Math.round(p.filmStack))));
+        if (liveFringe) {
+          liveFringe.textContent = Math.round(p.fringeMode) === 1 ? '等倾模式：e 恒定，i 变化' : '等厚模式：i 恒定，e 变化';
+        }
+        fringeBtns.forEach(btn => btn.setAttribute('aria-pressed', String(Number(btn.dataset.fringe) === Math.round(p.fringeMode))));
+        if (liveZones) {
+          const even = Math.round(p.zoneCount) % 2 === 0;
+          liveZones.textContent = `M = ${Math.round(p.zoneCount)} · ${even ? '两两抵消' : `余 1/${Math.round(p.zoneCount)} 次亮`}`;
+        }
+        zoneBtns.forEach(btn => btn.setAttribute('aria-pressed', String(Number(btn.dataset.zones) === Math.round(p.zoneCount))));
+        ratioBtns.forEach(btn => btn.setAttribute('aria-pressed', String(Math.abs(Number(btn.dataset.ratioPreset) - p.slitRatio) < 0.05)));
         if (liveR1) {
-          const r1 = newtonDarkRingRadiusMm(1, p.lensR, p.filmLambdaNm);
+          const r1 = newtonDarkRingRadiusMm(1, p.lensR, p.filmLambdaNm, p.newtonN, p.lensLiftUm);
           liveR1.textContent = `r₁ = ${r1.toFixed(3)} mm`;
+        }
+        if (liveNCascade) {
+          const nc = malusNCascade(p.polarCount);
+          liveNCascade.textContent = `每步 ${nc.stepDeg.toFixed(1)}° · ${(nc.ratioToI1 * 100).toFixed(1)}% I₁ (Iₙ/I₀ = ${nc.ratioToI0.toFixed(4)})`;
         }
         if (liveAr) {
           const dAr = arThicknessNm(1.38, p.filmLambdaNm);

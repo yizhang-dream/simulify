@@ -234,6 +234,15 @@ print('OK')
   near(optics.malusThreePolarizers(0).afterP3, 0);
   near(optics.malusThreePolarizers(90).afterP3, 0);
   near(optics.malusThreePolarizers(30).afterP3, 3 / 32);
+  near(optics.wavelengthInMediumNm(550, 1.5), 550 / 1.5);
+  const ob38 = optics.obliqueFilmOpticalPath(0.40, 1.0, 1.50, 38);
+  assert.ok(ob38.geomOpdUm < ob38.wrongOpdUm && ob38.adUm > 0);
+  assert.equal(optics.threeLayerReflection(0).netHalfWave, 0.5);
+  assert.equal(optics.threeLayerReflection(1).netHalfWave, 0);
+  assert.equal(optics.threeLayerReflection(2).netHalfWave, 0.5);
+  assert.ok(optics.newtonDarkRingRadiusMm(1, 2.0, 550, 1.33, 0) < optics.newtonDarkRingRadiusMm(1, 2.0, 550, 1.0, 0));
+  assert.ok(optics.newtonDarkRingRadiusMm(1, 2.0, 550, 1.0, 0.1) < optics.newtonDarkRingRadiusMm(1, 2.0, 550, 1.0, 0));
+  assert.ok(optics.malusNCascade(10).ratioToI1 > 0.79);
 
   // Jargon-free, explicit legend/relation, and RL t=0 equation regression checks
   const jargonRe = /鬼影|钉为基线|活影片|四拍因果|先猜后演/;
@@ -254,6 +263,11 @@ print('OK')
   assert.ok(typeof opticsBook.sectionForTime === 'function');
   assert.equal(opticsBook.sectionForTime(3.2), 3);
   assert.ok(opticsBook.sections.every(s => s.compass && Array.isArray(s.legend) && s.legend.length > 0 && s.relation?.kind));
+  assert.ok(opticsBook.sections.every(s => Array.isArray(s.cues) && s.cues.length >= 4));
+  const declaredCues = new Set(opticsBook.sections.flatMap(s => s.cues.map(c => c.id)));
+  const domCues = [...opticsContent.matchAll(/data-cue="([^"]+)"/g)].map(m => m[1]);
+  assert.equal(domCues.length, declaredCues.size);
+  for (const id of domCues) assert.ok(declaredCues.has(id), `undeclared cue ${id}`);
   assert.ok(opticsBook.presets.every(p => typeof p.section === 'string' && p.section.length > 0));
   assert.ok(Array.isArray(book.legend) && book.legend.length > 0);
   assert.ok(book.sections.every(s => s.relation?.kind));

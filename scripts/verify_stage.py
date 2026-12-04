@@ -282,6 +282,66 @@ def check_coral(page, shot, primary, dpr, errors):
                 if has_chart:
                     require(page.evaluate("() => window.__dimensifyTest.checkChartSync()"), 'chart syncs across sections')
                 frame(f'sec-{idx + 1}')
+            cues = state.get('cues') or []
+            if cues:
+                cue_shots = []
+                cue_pixels_by_sec = {}
+                for c_idx, cue in enumerate(cues):
+                    cid = cue['id']
+                    c_state = page.evaluate("id => window.__dimensifyTest.goToCue(id)", cid)
+                    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+                    require(c_state.get('cue') == cid, f'cue {cid} active')
+                    if has_chart:
+                        require(page.evaluate("() => window.__dimensifyTest.checkChartSync()"), f'chart syncs at cue {cid}')
+                    cue_ux = page.evaluate("""() => {
+                      const cam = document.querySelector('.cb-cameras');
+                      const camR = cam && cam.offsetParent !== null ? cam.getBoundingClientRect() : null;
+                      const canvasEl = document.querySelector('.cb-viewport canvas');
+                      const canvasR = canvasEl ? canvasEl.getBoundingClientRect() : null;
+                      const handles = window.__dimensifyTest?.getHandleRects?.() || [];
+                      let noteOverlap = false, handleOverlap = false;
+                      for (const n of document.querySelectorAll('.cb-note')) {
+                        if (Number(getComputedStyle(n).opacity) <= 0.05) continue;
+                        const nr = n.getBoundingClientRect();
+                        if (!nr.width || !nr.height) continue;
+                        if (camR && nr.left < camR.right && nr.right > camR.left && nr.top < camR.bottom && nr.bottom > camR.top) noteOverlap = true;
+                        if (canvasR) {
+                          const nl = nr.left - canvasR.left, nrig = nr.right - canvasR.left;
+                          const nt = nr.top - canvasR.top, nb = nr.bottom - canvasR.top;
+                          for (const hr of handles) {
+                            const pad = hr.r + 4;
+                            if (nl < hr.x + pad && nrig > hr.x - pad && nt < hr.y + pad && nb > hr.y - pad) handleOverlap = true;
+                          }
+                        }
+                      }
+                      return { noteOverlap, handleOverlap };
+                    }""")
+                    require(not cue_ux['noteOverlap'], f'cue {cid} note overlaps camera bar')
+                    require(not cue_ux['handleOverlap'], f'cue {cid} note overlaps dragHandle')
+                    cue_pixels_by_sec.setdefault(cue['section'], []).append(pixels())
+                    c_path = shot.with_name(f'cue-{c_idx + 1:02d}-{cid}.png')
+                    page.screenshot(path=str(c_path))
+                    cue_shots.append((f"{c_idx + 1:02d} {cid}", c_path))
+                for sec_id, sec_px in cue_pixels_by_sec.items():
+                    if len(sec_px) >= 2:
+                        max_d = max(png_mean_abs_diff(sec_px[0], p) for p in sec_px[1:])
+                        require(max_d > .025, f'cues in {sec_id} visually distinct')
+                if cue_shots:
+                    cols = 4
+                    rows_n = (len(cue_shots) + cols - 1) // cols
+                    cw, ch, hh = 420, 260, 26
+                    csheet = Image.new('RGB', (cols * cw, rows_n * (ch + hh)), (24, 28, 36))
+                    cdraw = ImageDraw.Draw(csheet)
+                    for idx_c, (lbl, pth) in enumerate(cue_shots):
+                        r_c, c_c = divmod(idx_c, cols)
+                        x0, y0 = c_c * cw, r_c * (ch + hh)
+                        cdraw.rectangle([x0, y0, x0 + cw, y0 + hh], fill=(38, 44, 56))
+                        cdraw.text((x0 + 8, y0 + 6), lbl, fill=(240, 244, 248))
+                        with Image.open(pth) as cim:
+                            cim_rgb = cim.convert('RGB')
+                            cim_rgb.thumbnail((cw - 4, ch - 4), Image.Resampling.LANCZOS)
+                            csheet.paste(cim_rgb, (x0 + (cw - cim_rgb.width) // 2, y0 + hh + (ch - cim_rgb.height) // 2))
+                    csheet.save(shot.with_name('cues-contact.png'))
             if has_chart:
                 page.locator('.cb-chart-toggle').click()
             if sections:

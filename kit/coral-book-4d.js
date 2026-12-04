@@ -1368,6 +1368,7 @@ export function mountCoralBook(root, spec) {
     <aside class="cb-stage" aria-label="三维交互图版"><header class="cb-stagehead"><div>
     <div class="cb-kicker cb-figure"></div><h2></h2><div class="cb-bridge" hidden></div></div>
     <div class="cb-stagehead-actions"><strong class="cb-phase"></strong><button type="button" class="cb-stage-size" aria-label="切换图版高度">收起</button></div></header>
+    <div class="cb-cuebar" hidden role="tablist" aria-label="本节图版分拍"></div>
     <div class="cb-conditions" hidden></div>
     <div class="cb-viewport"><div class="cb-cameras" aria-label="相机视角"></div>
     <div class="cb-guide"></div></div>
@@ -1389,18 +1390,20 @@ export function mountCoralBook(root, spec) {
   $('.cb-cover h1').textContent = spec.title;
   let hoveredState = -1, selectedState = -1;
   let apiRef = null;
-  let scrollPaused = false, pausedAtSection = -1;
+  let scrollPaused = false, pausedAtSection = -1, pausedAtCue = '';
   const resumeFollowBtn = $('.cb-resume-follow');
   function pauseScrollFollow() {
     if (follow?.checked && !scrollPaused) {
       scrollPaused = true;
       pausedAtSection = active;
+      pausedAtCue = activeCueId;
       if (resumeFollowBtn) resumeFollowBtn.hidden = false;
     }
   }
   function resumeScrollFollow() {
     scrollPaused = false;
     pausedAtSection = -1;
+    pausedAtCue = '';
     if (resumeFollowBtn) resumeFollowBtn.hidden = true;
     sectionAtReadingLine(true);
   }
@@ -1420,8 +1423,10 @@ export function mountCoralBook(root, spec) {
     }
   } catch {}
   const readerSections = [...reader.querySelectorAll('section[data-section]')];
+  const cueEls = [...reader.querySelectorAll('[data-cue]')];
   const follow = $('.cb-follow input'), timeline = $('.cb-timebar'), ghostBox = $('.cb-ghost input');
   const playButton = $('.cb-play'), phaseEl = $('.cb-phase'), massEl = $('.cb-mass'), timeEl = $('.cb-time');
+  const cuebarEl = $('.cb-cuebar'), trackTitleEl = $('.cb-trackhead strong');
   const conditionsEl = $('.cb-conditions'), formulaLiveEl = $('.cb-formula-live'), chartPanelEl = $('.cb-chart-panel');
   const chartToggleBtn = $('.cb-chart-toggle'), pinBaseBtn = $('.cb-pin-base'), divergeDotEl = $('.cb-diverge-dot');
   const popoverEl = $('.cb-popover'), bridgeEl = $('.cb-bridge'), legendItemsEl = $('.cb-legend-items'), legendEl = $('.cb-legend');
@@ -1450,11 +1455,24 @@ export function mountCoralBook(root, spec) {
   };
   let time = 0, action = null, playing = false, speed = 1, stopAt = stage.duration;
   let previous = null, lastTime = performance.now(), transition = null, seek = null, dirty = true;
-  let active = -1, deferred = false, pointerDown = false, manualAction = false, frameId = 0;
+  let active = -1, activeCueId = '', deferred = false, pointerDown = false, manualAction = false, frameId = 0;
   let binding, disposed = false, ghost = false, dark = false, activeView = '等轴';
   let chartOpen = Boolean(spec.chart && spec.chartDefaultOpen);
   if (chartToggleBtn) chartToggleBtn.setAttribute('aria-pressed', String(chartOpen));
+  const cueMap = new Map();
+  const sectionCues = spec.sections.map((s, sectionIdx) => {
+    const list = Array.isArray(s.cues) ? s.cues : [];
+    return list.map((c, cueIdx) => {
+      const entry = { ...c, sectionIdx, sectionId: s.id, cueIdx };
+      cueMap.set(c.id, entry);
+      return entry;
+    });
+  });
   function sectionBounds(idx) {
+    const cue = activeCueId ? cueMap.get(activeCueId) : null;
+    if (cue && cue.sectionIdx === idx && Array.isArray(cue.timeRange) && cue.timeRange.length >= 2) {
+      return [Number(cue.timeRange[0]), Number(cue.timeRange[1])];
+    }
     const sec = spec.sections[idx];
     if (Array.isArray(sec?.timeRange) && sec.timeRange.length >= 2) {
       return [Number(sec.timeRange[0]), Number(sec.timeRange[1])];
@@ -1557,6 +1575,8 @@ export function mountCoralBook(root, spec) {
     if (!conditionsEl) return;
     const secId = spec.sections[active]?.id;
     const matchesSection = item => {
+      if (item.cue) return item.cue === activeCueId;
+      if (Array.isArray(item.cues)) return item.cues.includes(activeCueId);
       if (!secId) return true;
       if (item.section) return item.section === secId;
       if (Array.isArray(item.sections)) return item.sections.includes(secId);
@@ -1637,7 +1657,7 @@ export function mountCoralBook(root, spec) {
       return;
     }
     const data = spec.chart(stage.snapshot, stage.baselineSnapshot, ghost);
-    lastChartKey = `${active}:${previous?.step ?? ''}:${ghost}`;
+    lastChartKey = `${active}:${activeCueId}:${previous?.step ?? ''}:${ghost}`;
     if (!data?.series?.length) {
       chartPanelEl.hidden = true;
       renderedChartTitle = '';
@@ -1776,13 +1796,122 @@ export function mountCoralBook(root, spec) {
   function blocked() {
     return pointerDown || (manualAction && action && playing) || !!reader.querySelector('[data-cell]:hover');
   }
-  function setSection(index, syncOnly = false) {
+  function renderCuebar(index) {
+    if (!cuebarEl) return;
+    const list = sectionCues[index] ?? [];
+    if (list.length <= 1) {
+      cuebarEl.hidden = true;
+      cuebarEl.replaceChildren();
+      return;
+    }
+    cuebarEl.hidden = false;
+    cuebarEl.replaceChildren();
+    for (const c of list) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cb-cue-btn' + (c.parent ? ' is-sub' : '');
+      b.dataset.cueBtn = c.id;
+      b.setAttribute('role', 'tab');
+      const isCur = c.id === activeCueId;
+      b.setAttribute('aria-selected', String(isCur));
+      if (isCur) b.setAttribute('aria-current', 'step');
+      b.textContent = c.label;
+      on(b, 'click', () => {
+        scrollPaused = false;
+        pausedAtSection = -1;
+        pausedAtCue = '';
+        if (resumeFollowBtn) resumeFollowBtn.hidden = true;
+        const target = reader.querySelector(`[data-cue="${CSS.escape(c.id)}"]`);
+        if (target) {
+          const relTop = target.getBoundingClientRect().top - reader.getBoundingClientRect().top;
+          reader.scrollTo({ top: reader.scrollTop + relTop - 16, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+        }
+        setCue(c.id, { syncOnly: false, applyPatch: true });
+      });
+      cuebarEl.append(b);
+    }
+  }
+  function setCue(cueId, { syncOnly = false, applyPatch = true } = {}) {
+    const entry = cueId ? cueMap.get(cueId) : null;
+    if (!entry) {
+      activeCueId = '';
+      for (const el of cueEls) {
+        el.classList.remove('is-cue-active', 'is-cue-ancestor');
+      }
+      stage.setCue?.('');
+      if (trackTitleEl) trackTitleEl.textContent = trackLabel;
+      renderConditions();
+      renderChart();
+      dirty = true;
+      schedule();
+      return;
+    }
+    if (active !== entry.sectionIdx) {
+      setSection(entry.sectionIdx, true, { skipCue: true });
+    }
+    activeCueId = cueId;
+    const activeEl = reader.querySelector(`[data-cue="${CSS.escape(cueId)}"]`);
+    for (const el of cueEls) {
+      const isAct = el === activeEl;
+      const isAnc = Boolean(activeEl && !isAct && el.contains(activeEl));
+      el.classList.toggle('is-cue-active', isAct);
+      el.classList.toggle('is-cue-ancestor', isAnc);
+    }
+    if (cuebarEl) {
+      for (const b of cuebarEl.querySelectorAll('[data-cue-btn]')) {
+        const isAct = b.dataset.cueBtn === cueId;
+        b.setAttribute('aria-selected', String(isAct));
+        if (isAct) b.setAttribute('aria-current', 'step');
+        else b.removeAttribute('aria-current');
+      }
+    }
+    const sec = spec.sections[entry.sectionIdx];
+    $('.cb-figure').textContent = '图 ' + sec.number;
+    $('.cb-stagehead h2').textContent = entry.figure ?? sec.figure;
+    $('.cb-guide').textContent = entry.guide ?? sec.guide;
+    if (trackTitleEl) {
+      trackTitleEl.textContent = (timeMode === 'section-loop' && entry.label)
+        ? `${trackLabel} · ${entry.label}`
+        : trackLabel;
+    }
+    if (stage.board.stage?.compass) {
+      const comp = entry.compass !== undefined ? entry.compass : (sec.compass !== undefined ? sec.compass : spec.compass);
+      if (comp !== undefined) {
+        stage.board.stage.compass(comp === false ? false : { visible: true, ...comp });
+      }
+    }
+    renderLegend(entry.legend ?? sec.legend ?? defaultLegend);
+    stage.setCue?.(cueId);
+    if (!syncOnly && applyPatch) {
+      if (entry.patch) {
+        morph();
+        stage.setParams?.(entry.patch);
+        binding?.refresh?.(stage.snapshot, { ghost, baseline: stage.baselineSnapshot });
+        updateDivergeDot();
+      }
+      if (typeof entry.ghost === 'boolean') setGhost(entry.ghost);
+      else { renderConditions(); renderChart(); }
+      if (Number.isFinite(entry.time)) {
+        travel(entry.time, timeMode === 'section-loop' && Boolean(entry.autoPlay ?? sec.autoPlay));
+      } else {
+        dirty = true;
+        schedule();
+      }
+    } else {
+      renderConditions();
+      renderChart();
+      dirty = true;
+      schedule();
+    }
+  }
+  function setSection(index, syncOnly = false, { skipCue = false } = {}) {
     if (active === index) return;
     active = index;
     nav.forEach((b,i) => b.setAttribute('aria-current',i===index ? 'location' : 'false'));
     const section = spec.sections[index];
     $('.cb-figure').textContent = '图 ' + section.number;
     $('.cb-stagehead h2').textContent = section.figure; $('.cb-guide').textContent = section.guide;
+    if (trackTitleEl) trackTitleEl.textContent = trackLabel;
     if (bridgeEl) {
       if (section.relation?.kind === 'derives') {
         const parts = [];
@@ -1802,8 +1931,14 @@ export function mountCoralBook(root, spec) {
         stage.board.stage.compass(spec.compass === false ? false : { visible: true, ...spec.compass });
       }
     }
+    renderCuebar(index);
     renderLegend(section.legend ?? defaultLegend);
     renderConditions();
+    const firstCue = sectionCues[index]?.[0];
+    if (!skipCue) {
+      if (firstCue) setCue(firstCue.id, { syncOnly: true, applyPatch: false });
+      else if (activeCueId) setCue('', { syncOnly: true, applyPatch: false });
+    }
     if (!syncOnly) {
       if (blocked()) deferred = true; else guide();
     }
@@ -1811,21 +1946,39 @@ export function mountCoralBook(root, spec) {
   function sectionAtReadingLine(force = false) {
     const line = reader.getBoundingClientRect().top + Math.min(130, reader.clientHeight * .2);
     let i = readerSections.findLastIndex(s => s.getBoundingClientRect().top <= line);
-    if (reader.scrollTop > 0 && reader.scrollTop + reader.clientHeight >= reader.scrollHeight - 2) i = readerSections.length - 1;
+    const atBottom = reader.scrollTop > 0 && reader.scrollTop + reader.clientHeight >= reader.scrollHeight - 2;
+    if (atBottom) i = readerSections.length - 1;
     i = Math.max(0, i);
+    const secEl = readerSections[i];
+    const secCueEls = cueEls.filter(el => secEl?.contains(el));
+    let targetCueId = '';
+    if (secCueEls.length) {
+      if (atBottom) {
+        targetCueId = secCueEls[secCueEls.length - 1].dataset.cue || '';
+      } else {
+        const ci = secCueEls.findLastIndex(el => el.getBoundingClientRect().top <= line);
+        targetCueId = secCueEls[Math.max(0, ci)].dataset.cue || '';
+      }
+    }
     if (scrollPaused && !force) {
-      if (follow.checked && !playing && i !== pausedAtSection && i !== active) {
+      if (follow.checked && !playing && (i !== pausedAtSection || (targetCueId && targetCueId !== pausedAtCue)) && (i !== active || (targetCueId && targetCueId !== activeCueId))) {
         scrollPaused = false;
         pausedAtSection = -1;
+        pausedAtCue = '';
         if (resumeFollowBtn) resumeFollowBtn.hidden = true;
       } else {
         return;
       }
     }
-    setSection(i);
+    const secChanged = i !== active;
+    if (secChanged) setSection(i, Boolean(targetCueId), { skipCue: Boolean(targetCueId) });
+    if (targetCueId && targetCueId !== activeCueId) {
+      setCue(targetCueId, { syncOnly: !follow.checked || blocked(), applyPatch: follow.checked && !blocked() });
+    }
   }
   const observer = new IntersectionObserver(sectionAtReadingLine,{root:reader,rootMargin:'0px 0px -76% 0px'});
   readerSections.forEach(s => observer.observe(s));
+  cueEls.forEach(c => observer.observe(c));
   on(reader,'scroll',sectionAtReadingLine);
   on(root,'pointerdown',() => { pointerDown = true; });
   on(window,'pointerup',() => { pointerDown = false; if (deferred) schedule(); });
@@ -2116,6 +2269,7 @@ export function mountCoralBook(root, spec) {
   });
   const api = {
     demoAction, setTime, setGhost, setTheme,
+    setCue: (cueId, opts) => setCue(cueId, opts),
     play: () => setPlaying(true), pause: () => setPlaying(false),
     view: name => { stage.board.view(name); syncCameraButtons(name); schedule(); },
     focusTile: i => stage.focusTile?.(i),
@@ -2214,7 +2368,8 @@ export function mountCoralBook(root, spec) {
       const kStep = Math.round(time / stepDuration);
       const resting = timeMode === 'cumulative' && !action && (time === stage.duration || Math.abs(time / stepDuration - kStep) < .002);
       if (timeMode === 'section-loop') {
-        const secLabel = spec.sections[active]?.phaseLabel ?? next.phaseName ?? '动态演化';
+        const cueLabel = activeCueId ? cueMap.get(activeCueId)?.phaseLabel : null;
+        const secLabel = cueLabel ?? spec.sections[active]?.phaseLabel ?? next.phaseName ?? '动态演化';
         phaseEl.textContent = Number.isFinite(next.phase)
           ? String(next.phase + 1).padStart(2, '0') + '　' + (next.phaseName ?? secLabel)
           : secLabel;
@@ -2272,7 +2427,7 @@ export function mountCoralBook(root, spec) {
       binding?.time?.(time);
     }
     const drew = Boolean(stage.board.draw(previous,now,changed));
-    const chartKey = `${active}:${previous?.step ?? ''}:${ghost}`;
+    const chartKey = `${active}:${activeCueId}:${previous?.step ?? ''}:${ghost}`;
     if (chartOpen && chartKey !== lastChartKey) {
       renderChart();
     }
@@ -2295,6 +2450,8 @@ export function mountCoralBook(root, spec) {
         time, duration: stage.duration, stepDuration, playing, ghost, dark, view: activeView, timeMode,
         sectionCount: spec.sections.length,
         sections: spec.sections.map((s, idx) => ({ id: s.id, number: s.number, time: s.time ?? sectionBounds(idx)[0] })),
+        cue: activeCueId,
+        cues: [...cueMap.values()].map(c => ({ id: c.id, section: c.sectionId, label: c.label })),
         cameraMoving: Boolean(stage.board.cameraMoving), phase: previous?.phase, phaseName: previous?.phaseName, section: spec.sections[active]?.id,
         action: action ? { ...action } : null, seeking: !!seek, follow: follow.checked,
       }),
@@ -2302,13 +2459,34 @@ export function mountCoralBook(root, spec) {
         const i = clamp(Number(idx) || 0, 0, Math.max(0, spec.sections.length - 1));
         scrollPaused = false;
         pausedAtSection = -1;
+        pausedAtCue = '';
         if (resumeFollowBtn) resumeFollowBtn.hidden = true;
         if (readerSections[i]) {
           const relTop = readerSections[i].getBoundingClientRect().top - reader.getBoundingClientRect().top;
           reader.scrollTo({ top: reader.scrollTop + relTop - 16, behavior: 'auto' });
         }
-        setSection(i, true);
-        const targetTime = spec.sections[i]?.time ?? sectionBounds(i)[0];
+        const firstCue = sectionCues[i]?.[0];
+        setSection(i, true, { skipCue: Boolean(firstCue) });
+        if (firstCue) setCue(firstCue.id, { syncOnly: false, applyPatch: true });
+        const targetTime = firstCue?.time ?? spec.sections[i]?.time ?? sectionBounds(i)[0];
+        setTime(targetTime);
+        tick(performance.now());
+        return window.__dimensifyTest.getState();
+      },
+      goToCue: cueId => {
+        const entry = cueMap.get(cueId);
+        if (!entry) return window.__dimensifyTest.getState();
+        scrollPaused = false;
+        pausedAtSection = -1;
+        pausedAtCue = '';
+        if (resumeFollowBtn) resumeFollowBtn.hidden = true;
+        const target = reader.querySelector(`[data-cue="${CSS.escape(cueId)}"]`);
+        if (target) {
+          const relTop = target.getBoundingClientRect().top - reader.getBoundingClientRect().top;
+          reader.scrollTo({ top: reader.scrollTop + relTop - 16, behavior: 'auto' });
+        }
+        setCue(cueId, { syncOnly: false, applyPatch: true });
+        const targetTime = entry.time ?? spec.sections[entry.sectionIdx]?.time ?? sectionBounds(entry.sectionIdx)[0];
         setTime(targetTime);
         tick(performance.now());
         return window.__dimensifyTest.getState();
