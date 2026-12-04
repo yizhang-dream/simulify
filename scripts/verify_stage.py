@@ -178,36 +178,57 @@ def check_coral(page, shot, primary, dpr, errors):
         }""")
         metrics.update(layout)
         require(layout['ready'], 'missing ready CoralBook hook')
-        require(layout['overflow'] <= 1, 'horizontal overflow')
+        require(layout['overflow'] == 0, 'horizontal overflow')
         math_ok = layout['plainMath'] or (layout['math'] and layout['styledMath'])
         require(math_ok and not layout['mathErrors'] and not layout['rawMath'], 'KaTeX')
-        require(layout['canvasHeight'] >= 100, 'canvas too small')
+        require(layout['canvasHeight'] >= (150 if width <= 390 else 220), 'canvas too small')
         light_color = page.locator('.cb').evaluate("e => getComputedStyle(e).backgroundColor")
         state = seek(0)
+        time_mode = state.get('timeMode', 'cumulative')
         first = pixels()
         metrics['print'] = coral_print_pixels(first, dpr)
         require(metrics['print']['passed'], 'paper / ink / diagonal coral hatch')
-        require(page.locator('.cb-phase').inner_text() in ('00 初始分布', '00 初始状态'), 'initial badge')
+        if time_mode == 'cumulative':
+            require(page.locator('.cb-phase').inner_text() in ('00 初始分布', '00 初始状态'), 'initial badge')
         ux = page.evaluate("""() => {
           const btns = [...document.querySelectorAll('.cb-buttons button')].filter(b => b.offsetParent !== null);
           const maxBtnH = btns.reduce((m, b) => Math.max(m, b.getBoundingClientRect().height), 0);
           const cam = document.querySelector('.cb-cameras');
           const camR = cam && cam.offsetParent !== null ? cam.getBoundingClientRect() : null;
+          const canvasEl = document.querySelector('.cb-viewport canvas');
+          const canvasR = canvasEl ? canvasEl.getBoundingClientRect() : null;
+          const canvasArea = canvasR ? Math.max(1, canvasR.width * canvasR.height) : 1;
+          const handles = window.__dimensifyTest?.getHandleRects?.() || [];
           let noteOverlap = false;
-          if (camR) {
-            for (const n of document.querySelectorAll('.cb-note')) {
-              if (Number(getComputedStyle(n).opacity) <= 0.05) continue;
-              const nr = n.getBoundingClientRect();
-              if (nr.width && nr.height && nr.left < camR.right && nr.right > camR.left && nr.top < camR.bottom && nr.bottom > camR.top) {
-                noteOverlap = true;
+          let handleOverlap = false;
+          let noteArea = 0;
+          for (const n of document.querySelectorAll('.cb-note')) {
+            if (Number(getComputedStyle(n).opacity) <= 0.05) continue;
+            const nr = n.getBoundingClientRect();
+            if (!nr.width || !nr.height) continue;
+            noteArea += nr.width * nr.height;
+            if (camR && nr.left < camR.right && nr.right > camR.left && nr.top < camR.bottom && nr.bottom > camR.top) {
+              noteOverlap = true;
+            }
+            if (canvasR) {
+              const nl = nr.left - canvasR.left, nrig = nr.right - canvasR.left;
+              const nt = nr.top - canvasR.top, nb = nr.bottom - canvasR.top;
+              for (const hr of handles) {
+                const pad = hr.r + 4;
+                if (nl < hr.x + pad && nrig > hr.x - pad && nt < hr.y + pad && nb > hr.y - pad) {
+                  handleOverlap = true;
+                }
               }
             }
           }
-          return { maxBtnH, noteOverlap };
+          return { maxBtnH, noteOverlap, handleOverlap, noteAreaRatio: Number((noteArea / canvasArea).toFixed(3)) };
         }""")
         metrics['ux'] = ux
         require(ux['maxBtnH'] <= 46, 'button vertical wrapping')
         require(not ux['noteOverlap'], 'note overlaps camera bar')
+        require(not ux['handleOverlap'], 'note overlaps dragHandle')
+        if width <= 390:
+            require(ux['noteAreaRatio'] <= 0.32, 'mobile notes obscure 3D canvas')
         if primary and page.locator('.cb-cov-btn').count():
             page.locator('.cb-cov-btn').click()
             require(page.locator('.cb-cov-drawer').is_visible(), 'coverage drawer opens')
@@ -248,12 +269,24 @@ def check_coral(page, shot, primary, dpr, errors):
                             'symbol linking highlights formula')
                 page.evaluate('window.__dimensifyTest.api.select(-1)')
         if primary:
-            if page.locator('.cb-chart-toggle').count():
+            has_chart = page.locator('.cb-chart-toggle').count() > 0
+            if has_chart:
                 page.locator('.cb-chart-toggle').click()
                 chart_w = page.evaluate("() => document.querySelector('.cb-chart-panel svg')?.getBoundingClientRect().width || 0")
                 require(chart_w > 100, 'evolution chart renders')
-                page.locator('.cb-chart-toggle').click()
             page.locator('.cb-follow input').uncheck()
+            sections = state.get('sections') or []
+            for idx in range(len(sections)):
+                page.evaluate("i => window.__dimensifyTest.goToSection(i)", idx)
+                page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+                if has_chart:
+                    require(page.evaluate("() => window.__dimensifyTest.checkChartSync()"), 'chart syncs across sections')
+                frame(f'sec-{idx + 1}')
+            if has_chart:
+                page.locator('.cb-chart-toggle').click()
+            if sections:
+                page.evaluate("() => window.__dimensifyTest.goToSection(0)")
+                page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
             phase_images = []
             for phase, (label, fraction) in enumerate(zip(('prepare', 'flight', 'landing', 'settle'), (.16, .46, .73, .94))):
                 t = fraction * state['stepDuration']
@@ -323,8 +356,10 @@ def check_coral(page, shot, primary, dpr, errors):
             timeline = page.locator('.cb-timebar')
             timeline.focus()
             timeline.press('End')
+            page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
             require(page.evaluate('window.__dimensifyTest.getState().time') == state['duration'], 'timeline end')
-            page.wait_for_function("document.querySelector('.cb-phase').textContent.startsWith('稳态')", timeout=2000)
+            if time_mode == 'cumulative':
+                page.wait_for_function("document.querySelector('.cb-phase').textContent.startsWith('稳态')", timeout=2000)
             rows = page.locator('[data-table="distribution"] tbody tr')
             if rows.count():
                 marked = page.locator('[data-table="distribution"] tr[aria-current=step]')
@@ -342,12 +377,16 @@ def check_coral(page, shot, primary, dpr, errors):
                 frame('table')
                 if replay.get_attribute('data-step') is not None and rows.count():
                     duration = state['duration']
-                    page.wait_for_function('d => { const s = window.__dimensifyTest.getState(); return !s.playing && s.time === d; }',
-                                           arg=duration, timeout=8000)
+                    if time_mode == 'cumulative':
+                        page.wait_for_function('d => { const s = window.__dimensifyTest.getState(); return !s.playing && s.time === d; }',
+                                               arg=duration, timeout=8000)
+                    else:
+                        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
                     require(marked.count() == 1 and rows.last.get_attribute('aria-current') == 'step', 'replay end row')
                     frame('final')
                     rows.first.locator('button').first.click()
                     page.wait_for_function('window.__dimensifyTest.getState().playing')
+                    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
                     require(marked.count() == 1 and rows.first.get_attribute('aria-current') == 'step', 'replay departure row')
                     if duration == 6 and chips.count() == 9:
                         seek(5.999)

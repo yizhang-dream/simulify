@@ -249,7 +249,42 @@ print('OK')
   assert.ok(book.sections.every(s => s.relation?.kind));
   const rlInit = solve(DEFAULTS, 0);
   assert.ok(!rlInit.equation.includes('→ 0.00'), `t=0 equation should not say -> 0.00: ${rlInit.equation}`);
-  console.log('[OK] FilmBook beat choreography, physics-wave-optics Lecture 24 model, pedagogy lint and finalize pruning');
+
+  const loopTarget = path.join(benchRoot, 'section-loop-bench');
+  execFileSync(python, ['-B', 'scripts/new_bench.py', loopTarget, '--title', '单节循环测试', '--time-mode', 'section-loop', '--with-vendor'], {
+    cwd: ROOT, env: { ...process.env, npm_config_offline: 'true' },
+  });
+  for (const file of ['book.js', 'stage.js']) {
+    execFileSync(process.execPath, ['--input-type=module', '--check'], { input: fs.readFileSync(path.join(loopTarget, file), 'utf8') });
+  }
+  const loopStage = await import(pathToFileURL(path.join(loopTarget, 'stage.js')));
+  const loopBookMod = await import(pathToFileURL(path.join(loopTarget, 'book.js')));
+  assert.equal(loopBookMod.book.timeMode, 'section-loop');
+  assert.equal(loopBookMod.book.sections.length, 2);
+  const loopF0 = loopStage.evaluateStep(0.35, { freqHz: 2.0, phaseDeg: 0 }, true);
+  assert.ok(Math.abs(loopF0.lambdaCm - 6.0) < 1e-12);
+  assert.ok(loopF0.equation.includes('Δ'));
+  const loopLintPhys = runPython(['scripts/finalize.py', loopTarget, '--json']);
+  assert.equal(loopLintPhys.status, 0, loopLintPhys.stdout + loopLintPhys.stderr);
+  const loopReport = JSON.parse(loopLintPhys.stdout);
+  assert.ok(loopReport.ok, JSON.stringify(loopReport));
+
+  const pedWarnOut = execFileSync(python, ['-B', '-c', `
+import json, pathlib, sys
+sys.path.insert(0, 'scripts')
+import finalize
+demo = pathlib.Path('examples/physics-wave-optics').resolve()
+entry = demo / 'index.html'
+cfg = finalize.Entry(entry.read_text(encoding='utf-8-sig'))
+coral = finalize.coral_sources(demo, entry, cfg)
+ped = finalize.inspect_pedagogy(coral, demo)
+assert ped['rawIdentifiers'], ped
+assert ped['coverageGaps'], ped
+assert any('物理量' in w for w in ped['warnings']), ped['warnings']
+print('OK')
+`], { cwd: ROOT, encoding: 'utf8' });
+  assert.equal(pedWarnOut.trim(), 'OK');
+  console.log('[OK] FilmBook beat choreography, physics-wave-optics Lecture 24 model, section-loop scaffold, pedagogy lint and finalize pruning');
 } finally {
   fs.rmSync(benchRoot, { recursive: true, force: true });
 }

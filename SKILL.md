@@ -17,6 +17,8 @@ From the skill root, scaffold a self-contained offline CoralBook chapter in the 
 
 ```sh
 python scripts/new_bench.py "<demo-dir>" --title "<title>" --with-vendor
+# Multi-experiment physics / mechanism chapters (per-section loop instead of cumulative steps):
+python scripts/new_bench.py "<demo-dir>" --title "<title>" --time-mode section-loop --with-vendor
 ```
 
 The scaffold creates three authoring files (`index.html`, `book.js`, `stage.js`) backed by [kit/coral-book-4d.js](kit/coral-book-4d.js) and [kit/coral-book-4d.css](kit/coral-book-4d.css). Keep authoring fast by writing **only chapter content + pure math/choreography**, never hand-writing layout CSS, custom camera rigs, or raw PBR lighting.
@@ -25,16 +27,22 @@ The scaffold creates three authoring files (`index.html`, `book.js`, `stage.js`)
 
 1. **Preserve 100% textbook density (never dumb down into 3-line cards)**:
    - Keep full definitions, theorem/derivation boxes (`<aside class="cb-definition">`), offline KaTeX (`\(...\)` / `\[...\]`), and complete interactive tables (`data-cell`, `data-state`, `data-table`) in `book.js`.
+   - Every item promised in `coverage` must be genuinely taught in the corresponding section's prose with its core criteria/equations; heterogeneous summary tables (`当前值`) must include an explicit `物理量（单位）` column.
+   - Avoid raw code subscripts (`d_min`, `n_f`) in user-facing labels/notes—use KaTeX in prose and clean Unicode or `a_b` patterns formatted by the runtime; keep inline sliders from leaving orphan punctuation on a new line, and update live computed values inline beside the slider.
    - One chapter shares **one persistent 3D+T stage** in `stage.js`; scrolling sections (`§1.1 → §1.4`), hovering/clicking table cells, and dragging inline controls all drive that same world.
-2. **True 3D+T temporal choreography (no instantaneous snapping)**:
-   - Never crossfade `A → B` instantaneously in one beat. Unfold every transition as a deterministic 4-phase temporal sequence over `u ∈ [0, 1]`:
+2. **Choose the right time model & true 3D+T choreography**:
+   - **Cumulative Markov/state chains (`timeMode: 'cumulative'`, default)**: Unfold every transition as a deterministic 4-phase temporal sequence over `u ∈ [0, 1]`:
      - **01 展开弧线 / 准备 (`0.00–0.22`)**: progressively draw 3D paths/arrows (`setDrawRange`) or highlight sources before motion begins.
      - **02 实体跃迁 / 撞击反弹 (`0.22–0.65`)**: move tangible 3D carriers along 3D curves with altitude-scaled ground contact shadows (`dropShadow()`); boundary/wall collisions must physically lunge, flash impact frames, and rebound.
      - **03 落点反馈 (`0.65–0.82`)**: trigger physical spring dip / landing ring on arrival; keep uninvolved context dimmed to translucent ghost when inspecting one operation.
      - **04 状态更新与延迟标牌 (`0.68–1.00`)**: extrude destination pillars/metrics **after** arrival and pop floating result callouts (`projectNote`) only once landed.
-   - Support smooth reverse scrubbing on continuous time `t`, plus **contrastive baseline overlay** (`ghost` reference in blue-gray `#2E6480`/`#74B5D6` in the same 3D space at the same timestamp `t`; avoid AI jargon like "鬼影", "钉为基线", "活影片", "四拍因果" in user-facing Chinese UI).
-   - Always declare explicit `legend` (never rely on RL defaults), `relation` (`parallel` vs `derives` with `carriesOver` / `adds`) on each section, `sectionForTime` when sections map to time intervals, and `stage.compass(...)` + `kind: 'pin' | 'edge'` annotations so learners can read the 3D geometry without guessing.
-3. **Locked Coral-Hatched Architectural Print look**:
+   - **Multi-experiment physics / mechanisms (`timeMode: 'section-loop'`)**: Each section loops continuously within its `timeRange` when playing instead of jumping across unrelated experiments after 1 second. Separate spatial parameters (e.g., observation angle θ for a phasor spiral) from wall-clock time `u` so learners scrub spatial parameters directly.
+   - Support smooth reverse scrubbing on continuous time `t`, plus **contrastive baseline overlay** (`ghost` reference in blue-gray `#2E6480`/`#74B5D6` in the same 3D space at the same timestamp `t`; avoid AI jargon like "鬼影", "钉为基线", "活影片", "四拍因果" in user-facing Chinese UI). Only comparative parameter sliders—never pure view/cutaway sliders—should auto-enable `setGhost(true)`.
+   - Scope `presets`, `activeConditions`, and `compass` to each `section` when experiments differ; declare explicit `legend` (the runtime deduplicates `ghost` if declared in `section.legend`), `relation` (`parallel` vs `derives` with `carriesOver` / `adds`), and `kind: 'pin' | 'edge'` annotations.
+   - In `cb-predict` verify buttons, if the answer equals the default state, first transition from a contrasting/null state to the answer state so the learner sees the causal change.
+3. **Front-face sightlines, real-unit Single Source of Truth, & Coral-Hatched print look**:
+   - **One-scene-one-model & sightlines**: Never mix two physically conflicting setups into one shared slider/scene; never place intensity ridges or readout curves behind an opaque wall relative to the default camera; build closed-volume solids (`LatheGeometry` for lenses, never open shell caps).
+   - **Real-unit Single Source of Truth**: Derive 3D wave numbers, cutoff orders, missing orders, far-field curves, and homework/example numbers from one dimensioned `model.js` (no unexplained magic probe points or dimensionless stage constants contradicting dimensioned prose).
    - Always build 3D solids through `createCoralStage` + `stage.material(...)` (`printFill` NPR shader: warm paper top #FAF6EE, charcoal shadow #1C1B19, 45° screen-space coral hatching #E05A47) + `stage.solid(...)` (`EdgesGeometry` ink outlines), supporting both light and dark themes cleanly.
    - Reuse the stage primitives. Call `arc.update(progress, opacity, startLift, endLift)` on a returned arc, `carrier.update(position, size, ground)` for its moving load, and `bar.update(value, baseline, floor)` for the live and Ghost columns. Anchor the carrier bottom to the rising column during deposit.
    - Choose `paper`, `puck`, `hazard`, `accent` or `muted` in `stage.material`. Theme changes update shader colors and text plates. Dark paper uses warm gray caps and light stone outlines.
@@ -50,7 +58,7 @@ Serve locally over HTTP (self-contained offline directory):
 python -m http.server --bind 127.0.0.1 --directory "<demo-dir>"
 ```
 
-Run the automated gate and inspect real multi-phase screenshots (including progressive arc growth, mid-air flight with shadows, table-triggered replay, 4D ghost comparison, dark mode, and 390px mobile):
+Run the automated gate and inspect **all per-section screenshots (`sec-1`..`sec-N`)**, multi-phase frames, ghost comparison, dark mode, and 390px mobile in the contact sheet:
 
 ```sh
 uv run scripts/finalize.py "<demo-dir>"

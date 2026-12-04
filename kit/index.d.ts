@@ -99,7 +99,12 @@ declare module "*/coral-book-4d.js" {
       planeNormal?: [number, number, number]; planePoint?: [number, number, number];
       onStart?(hit: Vector3): void; onDrag?(hit: Vector3, start: Vector3): void; onEnd?(): void;
     }): () => void;
-    compass(opts?: { mode?: 'axes' | 'board'; labels?: string[] }): { setVisible(v: boolean): void; dispose(): void };
+    compass(opts?: false | { mode?: 'axes' | 'board'; labels?: string[]; visible?: boolean }): {
+      setVisible(v: boolean): void;
+      update(next?: { mode?: 'axes' | 'board'; labels?: string[]; visible?: boolean }): void;
+      dispose(): void;
+    };
+    getHandleScreenRects(): Array<{ x: number; y: number; r: number }>;
     setProjection(mode: 'ortho' | 'perspective'): void;
     getProjection(): 'ortho' | 'perspective';
     measure3D(): { spanX: number; spanY: number; spanZ: number; aspect3D: number; projection: 'ortho' | 'perspective' };
@@ -141,9 +146,16 @@ declare module "*/coral-book-4d.js" {
       time?: number;
       timeRange?: [number, number];
       demo?: [number, number];
+      phaseLabel?: string;
+      autoPlay?: boolean;
+      compass?: false | { mode?: 'axes' | 'board'; labels?: string[]; visible?: boolean };
       legend?: Array<{ key: string; label: string }>;
       relation?: { kind: 'parallel' | 'derives'; from?: string; carriesOver?: string; adds?: string };
     }>;
+    timeMode?: 'cumulative' | 'section-loop';
+    trackLabel?: string;
+    chartDefaultOpen?: boolean;
+    compass?: false | { mode?: 'axes' | 'board'; labels?: string[]; visible?: boolean };
     sectionForTime?: (t: number) => number;
     initialPhaseLabel?: string;
     legend?: Array<{ key: string; label: string }>;
@@ -151,8 +163,8 @@ declare module "*/coral-book-4d.js" {
     ghostLabel?: string;
     readout?: (frame: any) => string;
     liveEquation?: (frame: any, ghost: boolean) => string;
-    presets?: Array<{ label: string; patch: Record<string, any>; ghost?: boolean; time?: number; active?: (snapshot: any) => boolean }>;
-    activeConditions?: (snapshot: any, baseline?: any) => Array<{ label: string; reset?: Record<string, any> }>;
+    presets?: Array<{ label: string; patch: Record<string, any>; ghost?: boolean; time?: number; section?: string; sections?: string[]; active?: (snapshot: any) => boolean }>;
+    activeConditions?: (snapshot: any, baseline?: any) => Array<{ label: string; reset?: Record<string, any>; section?: string; sections?: string[] }>;
     divergenceStep?: (snapshot: any, baseline?: any) => number | null;
     chart?: (snapshot: any, baseline: any, ghost: boolean) => {
       title?: string;

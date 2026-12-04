@@ -169,6 +169,290 @@ export function createStage(host, handlers = {}) {
 }
 """
 
+SECTION_LOOP_STAGE = """import * as THREE from 'three';
+import { createCoralStage, ramp } from 'KIT_PATH/coral-book-4d.js';
+
+export const DURATION = 2;
+export const DEFAULTS = { freqHz: 1.5, phaseDeg: 0 };
+export const PARAM_BOUNDS = { freqHz: [0.5, 3.0], phaseDeg: [0, 180] };
+const PHASES = ['波源起振', '空间传播', '相干叠加', '包络读数'];
+const WAVE_SPEED_CM_S = 12.0;
+
+export function waveDisplacementCm(xCm, u, freqHz, phaseDeg = 0, twoSources = false) {
+  const lambdaCm = WAVE_SPEED_CM_S / freqHz;
+  const k = (2 * Math.PI) / lambdaCm;
+  const omega = 2 * Math.PI * u;
+  const y1 = 0.55 * Math.sin(k * xCm - omega);
+  if (!twoSources) return y1;
+  const phi = (phaseDeg * Math.PI) / 180;
+  const y2 = 0.55 * Math.sin(k * xCm - omega + phi);
+  return 0.5 * (y1 + y2);
+}
+
+export function evaluateStep(time, params = DEFAULTS, ghost = false) {
+  const freqHz = Math.max(0.5, Math.min(3.0, Number.isFinite(params.freqHz) ? params.freqHz : DEFAULTS.freqHz));
+  const phaseDeg = Math.max(0, Math.min(180, Number.isFinite(params.phaseDeg) ? params.phaseDeg : DEFAULTS.phaseDeg));
+  const step = Math.min(DURATION - 1, Math.max(0, Math.floor(time >= DURATION ? DURATION - 1 : time)));
+  const u = time >= DURATION ? 1 : time - step;
+  const phase = u < 0.22 ? 0 : u < 0.65 ? 1 : u < 0.82 ? 2 : 3;
+  const lambdaCm = WAVE_SPEED_CM_S / freqHz;
+  const baseLambdaCm = WAVE_SPEED_CM_S / DEFAULTS.freqHz;
+  const ampRatio = step === 0 ? 1 : Math.abs(Math.cos((phaseDeg * Math.PI) / 360));
+  const baseAmpRatio = step === 0 ? 1 : Math.abs(Math.cos((DEFAULTS.phaseDeg * Math.PI) / 360));
+  const note = step === 0
+    ? `λ = ${lambdaCm.toFixed(1)} cm · f = ${freqHz.toFixed(2)} Hz`
+    : `Δφ = ${Math.round(phaseDeg)}° · 合振幅比 ${ampRatio.toFixed(2)}`;
+  let equation = step === 0
+    ? `λ = v/f = ${WAVE_SPEED_CM_S.toFixed(0)}/${freqHz.toFixed(2)} → ${lambdaCm.toFixed(1)} cm`
+    : `A/A₀ = |cos(Δφ/2)| = ${ampRatio.toFixed(3)}`;
+  if (ghost && step === 0 && Math.abs(lambdaCm - baseLambdaCm) > 0.05) {
+    const diff = lambdaCm - baseLambdaCm;
+    equation += ` ｜ 对照 ${baseLambdaCm.toFixed(1)} cm · Δ ${diff > 0 ? '+' : '−'}${Math.abs(diff).toFixed(1)} cm`;
+  } else if (ghost && step === 1 && Math.abs(ampRatio - baseAmpRatio) > 1e-3) {
+    const diff = ampRatio - baseAmpRatio;
+    equation += ` ｜ 对照 ${baseAmpRatio.toFixed(3)} · Δ ${diff > 0 ? '+' : '−'}${Math.abs(diff).toFixed(3)}`;
+  }
+  return {
+    step, u, phase, phaseName: PHASES[phase],
+    params: { freqHz, phaseDeg },
+    baseParams: { ...DEFAULTS },
+    lambdaCm, ampRatio, ghostActive: Boolean(ghost),
+    note, noteAlpha: 0.25 + 0.75 * ramp(u, 0.1, 0.45),
+    notePos: [0, 1.55, 0],
+    equation,
+    readout: step === 0
+      ? `波速 12.0 cm/s · 波长 ${lambdaCm.toFixed(1)} cm`
+      : `相位差 ${Math.round(phaseDeg)}° · 合振幅比 ${ampRatio.toFixed(2)}`,
+    summaryRows: [
+      { metric: `${lambdaCm.toFixed(1)} cm`, base: `${baseLambdaCm.toFixed(1)} cm`, param: `${freqHz.toFixed(2)} Hz` },
+      { metric: ampRatio.toFixed(3), base: baseAmpRatio.toFixed(3), param: `${Math.round(phaseDeg)}°` },
+    ],
+  };
+}
+
+export function createStage(host, handlers = {}) {
+  const stage = createCoralStage(host, {
+    home: [0, 0.45, 0],
+    offset: [5.6, 5.2, 8.6],
+    ariaLabel: '机械波与相干叠加三维实验台',
+    onOrbitStart: handlers.onOrbitStart,
+  });
+  stage.compass({ mode: 'axes', labels: ['x', 'y', 'z'] });
+  const box = new THREE.BoxGeometry();
+  const basePlate = stage.solid(stage.scene, box, stage.material('paper'));
+  basePlate.position.set(0, -0.25, 0);
+  basePlate.scale.set(6.4, 0.24, 3.2);
+
+  const waveSurf = stage.surface({
+    nx: 48, nz: 16, xRange: [-2.8, 2.8], zRange: [-1.2, 1.2],
+    parent: stage.scene, paint: stage.material({ preset: 'paper', space: 'world', contourStep: 0.2 }),
+  });
+  const frontRibbon = stage.ribbon({ segments: 96, parent: stage.scene, color: '#E05A47', opacity: 0.95, fillOpacity: 0.28 });
+  const ghostRibbon = stage.ribbon({ segments: 96, parent: stage.scene, color: '#2E6480', darkColor: '#74B5D6', opacity: 0.72, fillOpacity: 0.14 });
+
+  let params = { ...DEFAULTS };
+  let currentStep = 0;
+
+  return {
+    duration: DURATION,
+    stepDuration: 1,
+    board: {
+      stage,
+      get cameraMoving() { return stage.cameraMoving; },
+      get active() { return stage.active; },
+      view: name => stage.view(name),
+      theme: dark => stage.theme(dark),
+      draw(frame, now, changed) {
+        const moved = stage.stepCamera(now);
+        if (!changed && !moved) return false;
+        currentStep = frame.step;
+        const twoSources = frame.step === 1;
+        waveSurf.update(x => 0.35 + waveDisplacementCm(x * 4, frame.u, frame.params.freqHz, frame.params.phaseDeg, twoSources));
+        frontRibbon.update(
+          s => {
+            const x = -2.8 + 5.6 * s;
+            return [x, 0.35 + waveDisplacementCm(x * 4, frame.u, frame.params.freqHz, frame.params.phaseDeg, twoSources), 1.26];
+          },
+          s => [-2.8 + 5.6 * s, 0.35, 1.26],
+          0.95,
+        );
+        ghostRibbon.update(
+          s => {
+            const x = -2.8 + 5.6 * s;
+            return [x, 0.35 + waveDisplacementCm(x * 4, frame.u, frame.baseParams.freqHz, frame.baseParams.phaseDeg, twoSources), 1.28];
+          },
+          s => [-2.8 + 5.6 * s, 0.35, 1.28],
+          frame.ghostActive ? 0.72 : 0,
+        );
+        stage.render();
+        stage.projectNotes([
+          { pos: frame.notePos, text: frame.note, alpha: frame.noteAlpha },
+          { pos: [-2.6, 0.75, 1.26], text: '波源入口', kind: 'pin' },
+        ]);
+        return true;
+      },
+    },
+    get snapshot() { return evaluateStep(currentStep, params, false); },
+    get baselineSnapshot() { return evaluateStep(currentStep, DEFAULTS, false); },
+    getParams() { return { ...params }; },
+    setParams(patch) { params = { ...params, ...patch }; },
+    evaluate: (t, _action, ghost) => evaluateStep(t, params, ghost),
+    dispose() { stage.dispose(); },
+  };
+}
+"""
+
+SECTION_LOOP_CONTENT = r"""import { createStage, DEFAULTS, waveDisplacementCm } from './stage.js';
+
+export const book = {
+  title: TITLE_JSON,
+  breadcrumb: '单节循环模板 · 物理与机制',
+  source: '波速 v = 12.0 cm/s（真实物理单位单源驱动）',
+  intro: '每节聚焦单一物理机制：开启播放后在当前节内连续循环演进，通过实测单位与对照基准验证核心规律。',
+  createStage,
+  timeMode: 'section-loop',
+  trackLabel: '本节循环',
+  chartDefaultOpen: false,
+  tickLabels: ['0 行波', '1 叠加', '2 终态'],
+  legend: [
+    { key: 'pillar', label: '三维波面' },
+    { key: 'transit', label: '前缘振幅剖面' },
+  ],
+  presets: [
+    { label: '基准频率 1.5 Hz', section: 'wave', patch: { freqHz: 1.5 }, ghost: false, active: s => Math.abs(s.params.freqHz - 1.5) < 1e-3 },
+    { label: '倍频 3.0 Hz', section: 'wave', patch: { freqHz: 3.0 }, ghost: true, active: s => Math.abs(s.params.freqHz - 3.0) < 1e-3 },
+    { label: '同相加强 0°', section: 'superpose', patch: { phaseDeg: 0 }, ghost: false, active: s => s.params.phaseDeg === 0 },
+    { label: '反相相消 180°', section: 'superpose', patch: { phaseDeg: 180 }, ghost: true, active: s => s.params.phaseDeg === 180 },
+  ],
+  chart(snap, baseSnap, ghost) {
+    const xs = Array.from({ length: 49 }, (_, i) => -11.2 + (22.4 * i) / 48);
+    if (snap.step === 0) {
+      return {
+        title: '行波瞬时波形 y(x)',
+        xAxis: { label: '传播距离 x (cm)', ticks: ['-11', '-5.5', '0', '5.5', '11'] },
+        yAxis: { min: -0.7, max: 0.7 },
+        scrub: 'none',
+        series: [{
+          label: '当前波形',
+          values: xs.map(x => waveDisplacementCm(x, snap.u, snap.params.freqHz, 0, false)),
+          baseValues: ghost && baseSnap ? xs.map(x => waveDisplacementCm(x, snap.u, baseSnap.params.freqHz, 0, false)) : null,
+          color: 'var(--stripe)',
+        }],
+      };
+    }
+    const phis = Array.from({ length: 37 }, (_, i) => i * 5);
+    return {
+      title: '相干合振幅比 A/A₀(Δφ)',
+      xAxis: { label: '相位差 Δφ（拖动调节）', ticks: ['0°', '45°', '90°', '135°', '180°'] },
+      yAxis: { min: 0, max: 1.05 },
+      scrub: { param: 'phaseDeg', min: 0, max: 180, step: 5 },
+      markerValue: snap.params.phaseDeg,
+      series: [{
+        label: 'A / A₀',
+        values: phis.map(deg => Math.abs(Math.cos((deg * Math.PI) / 360))),
+        baseValues: ghost && baseSnap ? phis.map(() => Math.abs(Math.cos((baseSnap.params.phaseDeg * Math.PI) / 360))) : null,
+        color: 'var(--stripe)',
+      }],
+    };
+  },
+  sections: [
+    {
+      id: 'wave', number: '1.1', title: '简谐行波与波长关系',
+      figure: '沿 x 轴传播的简谐行波（面向相机前缘剖面）', guide: '拖动旋转 · 点击播放观察波面连续传播',
+      time: 0.35, timeRange: [0, 0.999],
+      compass: { mode: 'axes', labels: ['x', 'y', 'z'] },
+      relation: { kind: 'parallel' },
+      html: String.raw`<p>在波速 \(v=12.0\,\mathrm{cm/s}\) 恒定的均匀介质中，频率 \(f\) 决定空间波长 \(\lambda=v/f\)，行波方程为 \(y(x,t)=A\sin(kx-\omega t)\)。</p>
+      <aside class="cb-definition"><strong>波长与频率定量关系</strong>
+      \[\lambda = \frac{v}{f},\qquad k = \frac{2\pi}{\lambda}.\]
+      <p>调节 <label class="cb-slider">频率 f <input data-param="freqHz" type="range" min="0.5" max="3.0" step="0.1" value="1.5"><output>1.50 Hz</output></label>，当前波长约为 <span data-live="lambda">8.0 cm</span>。</p></aside>`,
+    },
+    {
+      id: 'superpose', number: '1.2', title: '同频相干叠加与反相相消',
+      figure: '双波源等幅叠加与相位差调制', guide: '调节 Δφ 观察相长与完全相消',
+      time: 1.35, timeRange: [1, 2.0],
+      compass: { mode: 'axes', labels: ['x', 'y', 'z'] },
+      relation: { kind: 'derives', from: '1.1', carriesOver: '保持同波速与频率', adds: '叠加相位差 Δφ 调制合振幅' },
+      html: String.raw`<p>两列同频等幅行波叠加后，合振幅由相位差 \(\Delta\phi\) 唯一决定：</p>
+      \[A_{\text{合}} = 2A_0\left|\cos\frac{\Delta\phi}{2}\right|.\]
+      <aside class="cb-predict" data-predict="phase" data-answer="1"><strong>概念检查 · 相消条件</strong>
+      <p>当两列等幅波相位差 \(\Delta\phi = 180^\circ\) 时，合振幅比 \(A/A_0\) 为多少？</p>
+      <div class="cb-predict-opts"><button type="button" data-opt="0">1.000（完全加强）</button><button type="button" data-opt="1">0.000（完全相消）</button></div>
+      <div class="cb-predict-feedback" hidden></div></aside>
+      <p>拖动滑块 <label class="cb-slider">相位差 Δφ <input data-param="phaseDeg" type="range" min="0" max="180" step="5" value="0"><output>0°</output></label> 对比不同相位下的前缘波形。</p>
+      <div class="cb-table" role="region" aria-labelledby="wave-table-caption" tabindex="0">
+        <table data-table="distribution">
+          <caption id="wave-table-caption">表 1.1　实验定量读数核验</caption>
+          <thead><tr><th>实验节</th><th>物理量（单位）</th><th>输入参数</th><th>当前值</th><th>对照值</th></tr></thead>
+          <tbody>
+            <tr><th><button type="button" data-step="0">1.1 行波</button></th><td>波长 λ (cm)</td><td></td><td></td><td></td></tr>
+            <tr><th><button type="button" data-step="1">1.2 叠加</button></th><td>合振幅比 A/A₀</td><td></td><td></td><td></td></tr>
+          </tbody>
+        </table>
+      </div>`,
+    },
+  ],
+  bind(reader, api) {
+    const sliders = [...reader.querySelectorAll('[data-param]')];
+    const rows = [...reader.querySelectorAll('[data-table="distribution"] tbody tr')];
+    const lambdaLive = reader.querySelector('[data-live="lambda"]');
+    let prev = -1;
+    reader.addEventListener('input', e => {
+      const k = e.target.dataset.param;
+      if (!k) return;
+      const v = Number(e.target.value);
+      api.setParams({ [k]: v });
+      api.setGhost(true);
+    });
+    reader.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      const pred = e.target.closest('[data-predict]');
+      if (pred && b?.dataset.opt !== undefined) {
+        const ok = Number(b.dataset.opt) === Number(pred.dataset.answer);
+        for (const opt of pred.querySelectorAll('[data-opt]')) opt.setAttribute('aria-pressed', String(opt === b));
+        const fb = pred.querySelector('.cb-predict-feedback');
+        fb.hidden = false;
+        fb.className = 'cb-predict-feedback ' + (ok ? 'is-ok' : '');
+        fb.innerHTML = `${ok ? '✓ 正确：' : '↺ 解析：'}Δφ = 180° 时 cos(90°) = 0，两波完全抵消。 <button type="button" class="cb-predict-verify">▶ 在右图验证</button>`;
+        fb.querySelector('.cb-predict-verify').onclick = () => {
+          api.setParams({ phaseDeg: 0 });
+          api.setGhost(true);
+          api.goToStep(1);
+          setTimeout(() => api.setParams({ phaseDeg: 180 }), 250);
+        };
+        return;
+      }
+      const row = e.target.closest('[data-table="distribution"] tbody tr');
+      if (row) api.goToStep(row.sectionRowIndex);
+    });
+    return {
+      refresh(snap, meta) {
+        for (const s of sliders) {
+          const k = s.dataset.param;
+          const v = snap.params[k];
+          if (document.activeElement !== s) s.value = String(v);
+          s.nextElementSibling.value = k === 'phaseDeg' ? `${Math.round(v)}°` : `${Number(v).toFixed(2)} Hz`;
+        }
+        if (lambdaLive) lambdaLive.textContent = `${snap.lambdaCm.toFixed(1)} cm`;
+        rows.forEach((tr, i) => {
+          const r = snap.summaryRows[i];
+          tr.cells[2].textContent = r.param;
+          tr.cells[3].textContent = r.metric;
+          tr.cells[4].textContent = meta?.ghost ? r.base : '—';
+        });
+      },
+      time(t) {
+        const k = Math.min(1, Math.floor(t >= 1.999 ? 1 : t));
+        if (k === prev) return;
+        rows[prev]?.removeAttribute('aria-current');
+        rows[k]?.setAttribute('aria-current', 'step');
+        prev = k;
+      },
+    };
+  },
+};
+"""
+
 BOOK_CONTENT = r"""import { createStage } from './stage.js';
 
 export const book = {
@@ -256,8 +540,8 @@ export const book = {
 """
 
 
-def book_content(title, katex):
-    content = BOOK_CONTENT
+def book_content(title, katex, time_mode="cumulative"):
+    content = SECTION_LOOP_CONTENT if time_mode == "section-loop" else BOOK_CONTENT
     if not katex:
         # Keep the same derivation legible in an explicitly font-light export.
         expressions = {
@@ -519,6 +803,7 @@ def main():
     parser.add_argument("target_dir", type=Path)
     parser.add_argument("--title", default="三节点之间的概率流")
     parser.add_argument("--mode", choices=("coral", "filmbook"), default="coral", help="Runtime shell to scaffold (default: coral)")
+    parser.add_argument("--time-mode", choices=("cumulative", "section-loop"), default="cumulative", help="CoralBook time model (default: cumulative)")
     vendor_group = parser.add_mutually_exclusive_group()
     vendor_group.add_argument("--with-vendor", action="store_true", help="Copy the offline kit, fonts and Three.js runtime")
     vendor_group.add_argument("--vendor-base", help="Three.js vendor URL relative to the bench (defaults to the repository's shared vendor)")
@@ -554,10 +839,11 @@ def main():
             "stage.js": FILMBOOK_STAGE.replace("KIT_PATH", kit),
         }
     else:
+        stage_src = SECTION_LOOP_STAGE if args.time_mode == "section-loop" else BOOK_STAGE
         files = {
             "index.html": make_book_html(args.title, kit, vendor, katex=not args.no_katex),
-            "book.js": book_content(args.title, not args.no_katex),
-            "stage.js": BOOK_STAGE.replace("KIT_PATH", kit),
+            "book.js": book_content(args.title, not args.no_katex, time_mode=args.time_mode),
+            "stage.js": stage_src.replace("KIT_PATH", kit),
         }
     reserved = list(files)
     if args.with_vendor:

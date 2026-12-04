@@ -210,6 +210,13 @@ CHECKPOINT_MARKER = re.compile(r"\bcheckpoint\s*:\s*\{|\bdata-predict\b")
 COVERAGE_ITEM = re.compile(r"\{\s*kind\s*:\s*['\"][^'\"]+['\"]\s*,\s*label\s*:\s*['\"][^'\"]+['\"]\s*,\s*section\s*:\s*['\"]([^'\"]+)['\"]")
 BEAT_DURATION_CAPTION = re.compile(r"duration\s*:\s*(\d+(?:\.\d+)?)[\s\S]{0,600}?caption\s*:\s*['\"]([^'\"]+)['\"]")
 JARGON_PATTERN = re.compile(r"鬼影|钉为基线|活影片|四拍因果|先猜后演")
+RAW_IDENT_RE = re.compile(r"\b([a-zA-Z]_[a-zA-Z0-9]{1,6})\b")
+RAW_IDENT_SKIP = {"a_b", "x_0", "y_0"}
+USER_TEXT_FIELD_RE = re.compile(
+    r"""(?:note|equation|readout|label|title|param|metric|baseMetric|guide|figure)\s*[:=]\s*(['"`])((?:\\[\s\S]|(?!\1)[^\\])*)\1"""
+)
+TABLE_HEADER_RE = re.compile(r"<table[\s\S]*?<thead>([\s\S]*?)</thead>", re.I)
+COV_SECTION_HTML_RE = re.compile(r"id\s*:\s*['\"]([^'\"]+)['\"][\s\S]{0,1200}?html\s*:\s*(?:String\.raw)?`([\s\S]*?)`")
 
 
 def pedagogy_sources(demo, coral):
@@ -282,6 +289,32 @@ def inspect_pedagogy(coral, demo=None):
         warnings.append(f"存在生硬 AI 造词（{', '.join(jargon_hits)}），请替换为自然教材用语")
     if profile == "coral-book-4d" and not re.search(r"\blegend\s*:", joined):
         warnings.append("CoralBook 章节未显式声明 legend（图例）")
+    raw_hits = []
+    for _, text_val in USER_TEXT_FIELD_RE.findall(joined):
+        cleaned = re.sub(r"\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\$\{[^}]*\}", " ", text_val)
+        for m in RAW_IDENT_RE.findall(cleaned):
+            if m not in RAW_IDENT_SKIP and m not in raw_hits:
+                raw_hits.append(m)
+    if raw_hits:
+        warnings.append(f"用户可见文案含未排版代码下标（{', '.join(raw_hits[:6])}），请改用 KaTeX 或 Unicode/<sub>")
+    section_html_map = {sid: html_body for sid, html_body in COV_SECTION_HTML_RE.findall(joined)}
+    cov_gaps = []
+    for cov_m in re.finditer(r"\{\s*kind\s*:\s*['\"]([^'\"]+)['\"]\s*,\s*label\s*:\s*['\"]([^'\"]+)['\"]\s*,\s*section\s*:\s*['\"]([^'\"]+)['\"]", joined):
+        _, cov_label, cov_sec = cov_m.groups()
+        sec_body = section_html_map.get(cov_sec)
+        if not sec_body:
+            continue
+        for lhs, rhs in re.findall(r"([\u4e00-\u9fff]{2,6})/([\u4e00-\u9fff]{2,6})", cov_label):
+            if lhs not in sec_body:
+                cov_gaps.append(f"{cov_sec}:{lhs}")
+            if rhs not in sec_body:
+                cov_gaps.append(f"{cov_sec}:{rhs}")
+    if cov_gaps:
+        warnings.append(f"考点目录词条在对应正文未展开（{', '.join(cov_gaps[:4])}）")
+    for thead in TABLE_HEADER_RE.findall(joined):
+        if "当前值" in thead and not re.search(r"物理量|指标|含义|输出|观测", thead):
+            warnings.append("汇总表含「当前值」列但缺少「物理量/指标」说明列，易造成数值含义不明")
+            break
     return {
         "sections": sections,
         "interactiveAnchors": anchors,
@@ -289,6 +322,8 @@ def inspect_pedagogy(coral, demo=None):
         "checkpoints": checkpoints,
         "coverageItems": len(cov_sections),
         "jargonHits": jargon_hits,
+        "rawIdentifiers": raw_hits,
+        "coverageGaps": cov_gaps,
         "missingGlyphs": missing_glyphs,
         "maxCaptionCps": round(max_cps, 2) if profile == "film-book" else None,
         "warnings": warnings,
@@ -426,6 +461,12 @@ def display(report, artifacts, repeat):
         else:
             note = gate.get("note")
             print(f"  {name:<8} PASS" + (f" ({note})" if note else ""))
+            if name == "lint":
+                ped_warnings = (gate.get("pedagogy") or {}).get("warnings") or []
+                for w in ped_warnings[:6]:
+                    print(f"    ⚠ {w}")
+                if len(ped_warnings) > 6:
+                    print(f"    ⚠ 另有 {len(ped_warnings) - 6} 条教学检查提示。")
             if name == "shot":
                 for path in artifacts:
                     print(f"    {path}")

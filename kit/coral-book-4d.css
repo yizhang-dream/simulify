@@ -146,6 +146,8 @@ body:has(.cb) { margin: 0; }
   border: 2px solid var(--ink); border-radius: 50%; background: var(--stripe); box-shadow: inset 0 0 0 2px var(--paper); }
 .cb-ticks { position: relative; margin-inline: 8px; height: 17px; }
 .cb-ticks button { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.cb-ticks button:first-child { transform: translateX(0); }
+.cb-ticks button:last-child { transform: translateX(-100%); }
 .cb-ticks button { padding:0 3px; color:var(--muted); font:10px var(--mono); border-radius: 3px; }
 .cb-ticks button[aria-current=step] { color: var(--accent); font-weight: 700; }
 .cb-buttons { margin-top:12px; justify-content:flex-start; flex-wrap: wrap; }
@@ -157,26 +159,26 @@ body:has(.cb) { margin: 0; }
   .cb-top { padding-inline:12px; gap:7px; }
   .cb-breadcrumb { display:none; }
   .cb-layout { display:flex; flex-direction:column; }
-  .cb-stage { order:-1; position:relative; top:auto; align-self:stretch; height:auto; max-height:56dvh; flex:none; margin:0; border:0; border-bottom:1px solid var(--ink); }
+  .cb-stage { order:-1; position:relative; top:auto; align-self:stretch; height:auto; max-height:58dvh; flex:none; margin:0; border:0; border-bottom:1px solid var(--ink); }
   .cb-stagehead, .cb-conditions, .cb-formula-live, .cb-legend, .cb-transport { flex-shrink: 0; }
   .cb-stage[data-stage-size=compact] { max-height: none; height: 225px; }
   .cb-stage[data-stage-size=expanded] { max-height: none; height: 68dvh; }
   .cb-stage-size { display: inline-flex; }
-  .cb-viewport { height: 145px; min-height: 120px; flex: 1 0 120px; }
+  .cb-viewport { height: 176px; min-height: 165px; flex: 1 0 165px; }
   .cb-reader { flex:1; min-height:0; }
   .cb-pages { padding:24px 21px 48px; }
-  .cb-stagehead { padding:8px 15px 5px; }
+  .cb-stagehead { padding:6px 12px 4px; }
   .cb-stagehead .cb-kicker { font-size:10px; }
-  .cb-stagehead h2 { font-size:18px; margin:0; }
+  .cb-stagehead h2 { font-size:16px; margin:0; }
   .cb-cameras { top:2px; right:9px; }
   .cb-guide { left:10px; bottom:2px; font-size:10px; }
-  .cb-compass { width: 44px; height: 44px; right: 8px; bottom: 4px; }
-  .cb-legend { padding:4px 10px; gap:8px; font-size:10px; }
+  .cb-compass { width: 42px; height: 42px; right: 8px; bottom: 4px; }
+  .cb-legend { padding:3px 10px; gap:8px; font-size:10px; }
   .cb-mass { font-size:10px; }
-  .cb-transport { padding:6px 11px; }
+  .cb-transport { padding:4px 10px 6px; }
   .cb-trackhead { font-size:11px; }
   .cb-time { font-size:11px; }
-  .cb-timebar { margin-top:2px; }
+  .cb-timebar { margin-top:1px; height: 20px; }
   .cb-buttons { margin-top:4px; gap: 5px; }
   .cb-buttons button, .cb-buttons select { min-height: 28px; padding: 3px 8px; font-size: 11px; }
   .cb-ghost { margin-left: 0; }
@@ -244,6 +246,9 @@ body:has(.cb) { margin: 0; }
 .cb-chart-svg { width: 100%; height: 58px; display: block; cursor: crosshair; }
 .cb-chart-svg.is-static { cursor: default; }
 .cb-chart-title { font-weight: 650; color: var(--ink); margin-right: auto; }
+.cb-chart-hover { font: 600 11px var(--mono); color: var(--accent); margin-left: 4px; }
+.cb-chart-ytick { font: 9px var(--mono); fill: var(--muted); }
+.cb-note sub, .cb-formula-live sub, .cb-cond-chip sub, .cb-mass sub { font-size: 0.78em; line-height: 0; vertical-align: sub; }
 .cb-chart-axis { display: flex; flex-direction: column; gap: 1px; margin-top: 2px; font: 10px/1.2 var(--mono); color: var(--muted); }
 .cb-chart-ticks { display: flex; justify-content: space-between; padding-inline: 4px; }
 .cb-chart-xlabel { text-align: center; font-family: var(--sans); }
@@ -314,7 +319,9 @@ body:has(.cb) { margin: 0; }
 @keyframes cbPulse { 0% { box-shadow: 0 0 0 0 var(--accent); } 100% { box-shadow: 0 0 0 8px transparent; } }
 .cb-pulse { animation: cbPulse 0.7s ease-out; }
 @media (max-width:1079px) {
-  .cb-conditions { padding: 4px 10px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .cb-conditions { padding: 4px 18px 4px 10px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent); }
   .cb-preset-group, .cb-cond-chips { flex-wrap: nowrap; flex: none; }
   .cb-preset-btn, .cb-cond-chip, .cb-cond-reset { white-space: nowrap; }
   .cb-formula-live { padding: 4px 10px; font-size: 11px; }
