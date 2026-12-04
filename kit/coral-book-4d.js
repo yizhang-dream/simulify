@@ -14,7 +14,7 @@ const COV_KIND_LABELS = {
   homework: '作业', physics: '机制', theorem: '定理', algorithm: '算法',
   experiment: '实验', summary: '小结',
 };
-const SUBSCRIPT_RE = /\b([A-Za-z\u0391-\u03A9\u03B1-\u03C9])_([A-Za-z0-9]{1,4})\b/g;
+const SUBSCRIPT_RE = /(?<![A-Za-z_])([A-Za-z\u0391-\u03A9\u03B1-\u03C9])_([A-Za-z0-9]{1,4})\b/g;
 
 function renderFormattedText(el, rawText) {
   const text = String(rawText ?? '');
@@ -2251,16 +2251,16 @@ export function mountCoralBook(root, spec) {
         formulaLiveEl.hidden = !eq;
         if (eq) {
           const parts = eq.split(' ｜ ');
+          const mainSpan = document.createElement('span');
+          mainSpan.className = 'cb-eq-main';
+          renderFormattedText(mainSpan, parts[0]);
           if (parts.length > 1) {
-            const mainSpan = document.createElement('span');
-            mainSpan.className = 'cb-eq-main';
-            renderFormattedText(mainSpan, parts[0]);
             const deltaSpan = document.createElement('span');
             deltaSpan.className = 'cb-eq-delta';
             renderFormattedText(deltaSpan, '｜ ' + parts.slice(1).join(' ｜ '));
             formulaLiveEl.replaceChildren(mainSpan, deltaSpan);
           } else {
-            renderFormattedText(formulaLiveEl, eq);
+            formulaLiveEl.replaceChildren(mainSpan);
           }
         }
       }

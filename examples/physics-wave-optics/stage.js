@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { createCoralStage } from '../../kit/coral-book-4d.js';
 import {
-  DEFAULTS, DURATION, doubleSlitIntensity, malusThreePolarizers,
-  phasorSpiral, singleSlitIntensity, solve as solveModel,
+  DEFAULTS, DURATION, LAMBDA_DIFF_UM, doubleSlitIntensity,
+  newtonDarkRingRadiusMm, phasorSpiral, singleSlitIntensity,
+  slitStageGeometry, solve as solveModel, wavefrontHeight,
 } from './model.js';
 
 const clamp = THREE.MathUtils.clamp;
@@ -24,74 +25,115 @@ export function createStage(host, handlers = {}) {
     ariaLabel: '波动光学三维实验台，可拖动旋转、缩放、平移或拖拽 3D 剖切面与偏振片',
     onOrbitStart: handlers.onOrbitStart,
   });
-  stage.compass({ mode: 'axes', labels: ['k', 'E', 'B'] });
+  stage.compass({ mode: 'axes', labels: ['r', 'e', 'z'] });
 
-  const { scene, solid, line } = stage;
+  const { scene, solid } = stage;
   let params = { ...DEFAULTS };
   let baseline = { ...DEFAULTS };
   let customBaseline = false;
   let selected = -1;
   let currentStep = 0;
 
-  // Persistent Coral-Hatched optical bench base
   const box = new THREE.BoxGeometry();
   const paperMat = stage.material('paper');
   const mutedMat = stage.material('muted');
   const accentMat = stage.material('accent');
   const hazardMat = stage.material('hazard');
+
   const bench = solid(scene, box, paperMat);
   bench.position.set(0, -0.38, 0);
   bench.scale.set(7.6, 0.42, 5.2);
 
-  // Pickable central anchor & 4 module assemblies so clicking canvas center picks cleanly
   const pickTargets = [];
 
-  // ── Assembly 0: Thin-Film & Newton's Rings 3D Cutaway ─────────────────
+  // ── Assembly 0: Newton's Rings Closed-Volume Lens & Ray Paths ──────────
   const filmGroup = new THREE.Group();
   scene.add(filmGroup);
-  const filmClip = stage.clipPlane({ axis: 'z', initial: 0.15, size: [4.2, 2.4], parent: filmGroup });
+  const filmClip = stage.clipPlane({ axis: 'z', initial: 0.02, size: [4.2, 2.2], parent: filmGroup });
   const glassPlate = solid(filmGroup, box, paperMat);
   glassPlate.position.set(0, 0.04, 0);
   glassPlate.scale.set(4.2, 0.28, 3.6);
   glassPlate.userData.state = 0;
   pickTargets.push(glassPlate);
 
+  // Closed-volume plano-convex lens via LatheGeometry
+  const lensRadius = 1.55;
+  const lensPts = [new THREE.Vector2(0, 0.18)];
+  for (let i = 1; i <= 24; i++) {
+    const r = (lensRadius * i) / 24;
+    const y = 0.18 + 0.36 * ((r / lensRadius) ** 2);
+    lensPts.push(new THREE.Vector2(r, y));
+  }
+  lensPts.push(new THREE.Vector2(lensRadius, 0.80));
+  lensPts.push(new THREE.Vector2(0, 0.80));
+  const lensGeo = new THREE.LatheGeometry(lensPts, 48);
   const lensMat = stage.material({ preset: 'paper', space: 'world', contourStep: 0.12 });
+  lensMat.side = THREE.DoubleSide;
   lensMat.clippingPlanes = [filmClip.plane];
-  const lensGeo = new THREE.SphereGeometry(2.8, 36, 20, 0, Math.PI * 2, Math.PI * 0.68, Math.PI * 0.32);
   const lensMesh = new THREE.Mesh(lensGeo, lensMat);
-  lensMesh.position.set(0, 3.01, 0);
   lensMesh.userData.state = 0;
   filmGroup.add(lensMesh);
   pickTargets.push(lensMesh);
 
-  // Concentric Newton interference rings on glass surface
+  // Crisp cutaway cross-section outline on the z = 0.03 cut plane
+  const lensCutOutline = stage.ribbon({ segments: 64, parent: filmGroup, color: '#1C1B19', darkColor: '#C8B9A6', opacity: 0.9, fillOpacity: 0.08 });
+  lensCutOutline.update(
+    s => {
+      const r = mix(-lensRadius, lensRadius, s);
+      const yBot = 0.18 + 0.36 * ((r / lensRadius) ** 2);
+      return [r, yBot, 0.03];
+    },
+    s => [mix(-lensRadius, lensRadius, s), 0.80, 0.03],
+    0.9
+  );
+
+  // Physically scaled Newton dark/bright rings + blue-gray baseline Ghost rings
+  const baseR1Ref = newtonDarkRingRadiusMm(1, DEFAULTS.lensR, DEFAULTS.filmLambdaNm);
   const ringMeshes = Array.from({ length: 6 }, (_, k) => {
-    const r = 0.28 + k * 0.24;
-    const rg = new THREE.RingGeometry(r, r + 0.045, 48);
+    const r = 0.24 + k * 0.21;
+    const rg = new THREE.RingGeometry(r, r + 0.042, 48);
     rg.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshBasicMaterial({ color: k % 2 === 0 ? '#E05A47' : '#1C1B19', transparent: true, opacity: 0.68, side: THREE.DoubleSide, depthWrite: false });
+    const mat = new THREE.MeshBasicMaterial({
+      color: k % 2 === 0 ? '#E05A47' : '#1C1B19',
+      transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false,
+    });
     mat.userData.theme = dark => mat.color.set(k % 2 === 0 ? (dark ? '#E66E59' : '#E05A47') : (dark ? '#C8B9A6' : '#1C1B19'));
     const m = new THREE.Mesh(rg, mat);
-    m.position.y = 0.175;
+    m.position.y = 0.185;
     filmGroup.add(m);
     return m;
   });
-  const rayTop = stage.ribbon({ segments: 48, parent: filmGroup, color: '#E05A47', opacity: 0.9, fillOpacity: 0.18 });
-  const rayBot = stage.ribbon({ segments: 48, parent: filmGroup, color: '#1C1B19', darkColor: '#C8B9A6', opacity: 0.85, fillOpacity: 0.14 });
-  const ghostRayBot = stage.ribbon({ segments: 48, parent: filmGroup, color: '#2E6480', darkColor: '#74B5D6', opacity: 0.72, fillOpacity: 0.14 });
 
-  // ── Assembly 1 & 2: 3D Continuous Wavefront Surface + Cutaway + Phasor Spiral ──
+  const ghostRingMeshes = Array.from({ length: 6 }, (_, k) => {
+    const r = 0.24 + k * 0.21;
+    const rg = new THREE.RingGeometry(r, r + 0.036, 48);
+    rg.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({
+      color: '#2E6480', transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false,
+    });
+    mat.userData.theme = dark => mat.color.set(dark ? '#74B5D6' : '#2E6480');
+    const m = new THREE.Mesh(rg, mat);
+    m.position.y = 0.186;
+    m.visible = false;
+    filmGroup.add(m);
+    return m;
+  });
+
+  const rayInc = stage.ribbon({ segments: 48, parent: filmGroup, color: '#E05A47', opacity: 0.88, fillOpacity: 0.16 });
+  const rayTop = stage.ribbon({ segments: 48, parent: filmGroup, color: '#E05A47', opacity: 0.92, fillOpacity: 0.18 });
+  const rayBot = stage.ribbon({ segments: 48, parent: filmGroup, color: '#1C1B19', darkColor: '#C8B9A6', opacity: 0.88, fillOpacity: 0.14 });
+  const ghostRayBot = stage.ribbon({ segments: 48, parent: filmGroup, color: '#2E6480', darkColor: '#74B5D6', opacity: 0.74, fillOpacity: 0.14 });
+
+  // ── Assembly 1 & 2: 3D Wavefront + Open Observation Frame + Phasor ──────
   const diffGroup = new THREE.Group();
   scene.add(diffGroup);
   const waveClip = stage.clipPlane({ axis: 'x', initial: params.cutX, size: [4.2, 2.5], parent: diffGroup });
   const waveMat = stage.material({ preset: 'paper', space: 'world', contourStep: 0.16 });
   waveMat.clippingPlanes = [waveClip.plane];
-  const waveSurf = stage.surface({ nx: 44, nz: 30, xRange: [-2.2, 1.85], zRange: [-1.75, 1.75], parent: diffGroup, paint: waveMat });
+  const waveSurf = stage.surface({ nx: 52, nz: 34, xRange: [-2.2, 1.95], zRange: [-1.75, 1.75], parent: diffGroup, paint: waveMat });
   waveSurf.mesh.userData.state = 1;
   pickTargets.push(waveSurf.mesh);
 
-  // Slit barrier jaws + center septum (appears in double-slit mode)
   const jawLeft = solid(diffGroup, box, hazardMat);
   const jawRight = solid(diffGroup, box, hazardMat);
   const septum = solid(diffGroup, box, hazardMat);
@@ -99,26 +141,47 @@ export function createStage(host, handlers = {}) {
   septum.userData.state = 2;
   pickTargets.push(jawLeft, jawRight, septum);
 
-  // Upright far-field observation screen & intensity ridge + Ghost ridge
-  const screenWall = solid(diffGroup, box, paperMat);
-  screenWall.position.set(2.42, 0.88, 0);
-  screenWall.scale.set(0.18, 2.15, 3.8);
-  screenWall.userData.state = 2;
-  pickTargets.push(screenWall);
+  // Open architectural observation screen (low sill + slim frame + translucent backdrop)
+  const screenSill = solid(diffGroup, box, paperMat);
+  screenSill.position.set(2.34, 0.08, 0);
+  screenSill.scale.set(0.24, 0.16, 3.8);
+  screenSill.userData.state = 2;
+  pickTargets.push(screenSill);
 
-  const screenRidge = stage.ribbon({ segments: 96, parent: diffGroup, color: '#E05A47', opacity: 0.95, fillOpacity: 0.34 });
-  const singleEnvRidge = stage.ribbon({ segments: 96, parent: diffGroup, color: '#2E6480', darkColor: '#74B5D6', opacity: 0.78, fillOpacity: 0.10 });
-  const ghostRidge = stage.ribbon({ segments: 96, parent: diffGroup, color: '#2E6480', darkColor: '#74B5D6', opacity: 0.72, fillOpacity: 0.14 });
-  const phasor3D = stage.ribbon({ segments: 48, parent: diffGroup, color: '#E05A47', opacity: 0.92, fillOpacity: 0.24 });
+  const postNear = solid(diffGroup, box, mutedMat);
+  postNear.position.set(2.34, 0.96, 1.84);
+  postNear.scale.set(0.10, 1.82, 0.10);
+  const postFar = solid(diffGroup, box, mutedMat);
+  postFar.position.set(2.34, 0.96, -1.84);
+  postFar.scale.set(0.10, 1.82, 0.10);
+  const topRail = solid(diffGroup, box, mutedMat);
+  topRail.position.set(2.34, 1.86, 0);
+  topRail.scale.set(0.08, 0.07, 3.78);
 
-  // Draggable 3D handle for waveClip cutaway plane
+  const backdropGeo = new THREE.PlaneGeometry(3.56, 1.66);
+  backdropGeo.rotateY(Math.PI / 2);
+  const backdropMat = new THREE.MeshBasicMaterial({
+    color: '#1C1B19', transparent: true, opacity: 0.06, side: THREE.DoubleSide, depthWrite: false,
+  });
+  backdropMat.userData.theme = dark => backdropMat.color.set(dark ? '#F6EDDF' : '#1C1B19');
+  const backdropMesh = new THREE.Mesh(backdropGeo, backdropMat);
+  backdropMesh.position.set(2.34, 0.99, 0);
+  diffGroup.add(backdropMesh);
+
+  const screenRidge = stage.ribbon({ segments: 120, parent: diffGroup, color: '#E05A47', opacity: 0.96, fillOpacity: 0.34 });
+  const singleEnvRidge = stage.ribbon({ segments: 120, parent: diffGroup, color: '#1C1B19', darkColor: '#C8B9A6', opacity: 0.82, fillOpacity: 0.08 });
+  const ghostRidge = stage.ribbon({ segments: 120, parent: diffGroup, color: '#2E6480', darkColor: '#74B5D6', opacity: 0.74, fillOpacity: 0.14 });
+  const probeLine = stage.ribbon({ segments: 4, parent: diffGroup, color: '#E05A47', opacity: 0.95, fillOpacity: 0 });
+  const phasor3D = stage.ribbon({ segments: 48, parent: diffGroup, color: '#E05A47', opacity: 0.94, fillOpacity: 0.22 });
+  const phasorResultant = stage.ribbon({ segments: 4, parent: diffGroup, color: '#1C1B19', darkColor: '#C8B9A6', opacity: 0.88, fillOpacity: 0 });
+
   const cutKnob = solid(diffGroup, new THREE.SphereGeometry(0.13, 14, 10), accentMat);
-  cutKnob.position.set(params.cutX, 1.55, 1.9);
+  cutKnob.position.set(params.cutX, 1.48, 1.92);
   stage.dragHandle(cutKnob, {
     planeNormal: [0, 1, 0],
-    planePoint: [0, 1.55, 0],
+    planePoint: [0, 1.48, 0],
     onDrag(hit) {
-      const nextCut = clamp(hit.x, -1.4, 2.2);
+      const nextCut = clamp(hit.x, -1.4, 2.0);
       params = { ...params, cutX: nextCut };
       handlers.onParamChange?.({ cutX: nextCut });
     },
@@ -151,13 +214,23 @@ export function createStage(host, handlers = {}) {
   p3Slats.scale.set(0.05, 0.10, 1.75);
 
   const polAxis = stage.ribbon({ segments: 4, parent: polGroup, color: '#1C1B19', darkColor: '#C8B9A6', opacity: 0.45, fillOpacity: 0 });
-  polAxis.update(u => [-3.1 + 6.2 * u, 0.95, 0], u => [-3.1 + 6.2 * u, 0.95, 0], 0.45);
+  polAxis.update(u => [-3.15 + 6.3 * u, 0.95, 0], u => [-3.15 + 6.3 * u, 0.95, 0], 0.45);
 
+  // Multi-azimuth unpolarized natural light (x in [-3.15, -2.0]) with E x B || +k
+  const natAzimuths = [0, Math.PI / 3, (2 * Math.PI) / 3];
+  const natPhases = [0, 2.1, 4.2];
+  const natWaves = natAzimuths.map((alpha, idx) => ({
+    alpha,
+    phaseOffset: natPhases[idx],
+    eRib: stage.ribbon({ segments: 44, parent: polGroup, color: '#E05A47', opacity: 0.72, fillOpacity: 0.12 }),
+    bRib: stage.ribbon({ segments: 44, parent: polGroup, color: '#1C1B19', darkColor: '#C8B9A6', opacity: 0.56, fillOpacity: 0.08 }),
+  }));
+
+  // Polarized waves after P1 (x in [-2.0, 3.15])
   const eWave = stage.ribbon({ segments: 120, parent: polGroup, color: '#E05A47', opacity: 0.96, fillOpacity: 0.28 });
-  const bWave = stage.ribbon({ segments: 120, parent: polGroup, color: '#1C1B19', darkColor: '#C8B9A6', opacity: 0.72, fillOpacity: 0.14 });
-  const eGhost = stage.ribbon({ segments: 120, parent: polGroup, color: '#2E6480', darkColor: '#74B5D6', opacity: 0.65, fillOpacity: 0.12 });
+  const bWave = stage.ribbon({ segments: 120, parent: polGroup, color: '#1C1B19', darkColor: '#C8B9A6', opacity: 0.76, fillOpacity: 0.14 });
+  const eGhost = stage.ribbon({ segments: 120, parent: polGroup, color: '#2E6480', darkColor: '#74B5D6', opacity: 0.68, fillOpacity: 0.12 });
 
-  // Draggable 3D handle on P2 ring rim to rotate polarization angle phi directly in 3D
   const polKnob = solid(polGroup, new THREE.SphereGeometry(0.14, 14, 10), accentMat);
   stage.dragHandle(polKnob, {
     planeNormal: [1, 0, 0],
@@ -188,38 +261,95 @@ export function createStage(host, handlers = {}) {
     polGroup.visible = step === 3;
 
     if (step === 0) {
-      const cutZ = mix(1.6, -0.1, clamp(u * 1.4, 0, 1));
-      filmClip.setPosition(cutZ, true);
-      const scaleN = 1.38 / p.filmN;
-      ringMeshes.forEach((m, k) => {
-        const s = Math.sqrt(scaleN) * (0.95 + 0.08 * Math.sin(u * Math.PI * 2));
-        m.scale.set(s, 1, s);
+      filmClip.setPosition(0.02, true);
+      const scaleLive = newtonDarkRingRadiusMm(1, p.lensR, p.filmLambdaNm) / baseR1Ref;
+      const scaleBase = newtonDarkRingRadiusMm(1, baseParams.lensR, baseParams.filmLambdaNm) / baseR1Ref;
+      ringMeshes.forEach(m => {
+        m.scale.set(scaleLive, 1, scaleLive);
         m.material.opacity = 0.72;
       });
-      const phaseShift = Math.PI * (p.filmN / 1.38);
-      const baseShift = Math.PI * (baseParams.filmN / 1.38);
+      ghostRingMeshes.forEach(m => {
+        m.visible = ghostActive;
+        m.scale.set(scaleBase, 1, scaleBase);
+      });
+
+      const rRay = 0.72;
+      const yLens = 0.18 + 0.36 * ((rRay / lensRadius) ** 2);
+      const omega = u * Math.PI * 4;
+      const kRay = (2 * Math.PI * 550) / p.filmLambdaNm * 2.2;
+      const gapPhase = ((2 * (yLens - 0.18)) / 0.16) * Math.PI * (550 / p.filmLambdaNm);
+      const baseGapPhase = ((2 * (yLens - 0.18)) / 0.16) * Math.PI * (550 / baseParams.filmLambdaNm);
+
+      rayInc.update(
+        s => {
+          const x = mix(-0.85, rRay, s);
+          const y = mix(1.75, yLens, s);
+          return [x, y, 0.22 + 0.08 * Math.sin(kRay * s - omega)];
+        },
+        s => [mix(-0.85, rRay, s), mix(1.75, yLens, s), 0.22],
+        0.88
+      );
       rayTop.update(
-        s => [-1.4 + 2.8 * s, 0.65 + 0.24 * Math.sin(s * 14 - u * 6), 0.35],
-        s => [-1.4 + 2.8 * s, 0.65, 0.35],
+        s => {
+          const x = mix(rRay, rRay + 0.92, s);
+          const y = mix(yLens, 1.75, s);
+          return [x, y, 0.22 + 0.08 * Math.sin(kRay * (1 + s) - omega)];
+        },
+        s => [mix(rRay, rRay + 0.92, s), mix(yLens, 1.75, s), 0.22],
         0.92
       );
       rayBot.update(
-        s => [-1.4 + 2.8 * s, 0.36 + 0.24 * Math.sin(s * 14 - u * 6 + phaseShift), 0.35],
-        s => [-1.4 + 2.8 * s, 0.36, 0.35],
-        0.85
+        s => {
+          if (s < 0.18) {
+            const q = s / 0.18;
+            const x = mix(rRay, rRay + 0.14, q);
+            const y = mix(yLens, 0.19, q);
+            return [x, y, 0.22 + 0.08 * Math.sin(kRay * (1 + 0.15 * q) - omega)];
+          }
+          const q = (s - 0.18) / 0.82;
+          const x = mix(rRay + 0.14, rRay + 1.08, q);
+          const y = mix(0.19, 1.75, q);
+          return [x, y, 0.22 + 0.08 * Math.sin(kRay * (1 + q) - omega + Math.PI + gapPhase)];
+        },
+        s => {
+          if (s < 0.18) {
+            const q = s / 0.18;
+            return [mix(rRay, rRay + 0.14, q), mix(yLens, 0.19, q), 0.22];
+          }
+          const q = (s - 0.18) / 0.82;
+          return [mix(rRay + 0.14, rRay + 1.08, q), mix(0.19, 1.75, q), 0.22];
+        },
+        0.88
       );
       ghostRayBot.update(
-        s => [-1.4 + 2.8 * s, 0.36 + 0.24 * Math.sin(s * 14 - u * 6 + baseShift), 0.35],
-        s => [-1.4 + 2.8 * s, 0.36, 0.35],
-        ghostActive ? 0.72 : 0
+        s => {
+          if (s < 0.18) {
+            const q = s / 0.18;
+            return [mix(rRay, rRay + 0.14, q), mix(yLens, 0.19, q), 0.22];
+          }
+          const q = (s - 0.18) / 0.82;
+          return [
+            mix(rRay + 0.14, rRay + 1.08, q),
+            mix(0.19, 1.75, q),
+            0.22 + 0.08 * Math.sin(kRay * (1 + q) - omega + Math.PI + baseGapPhase),
+          ];
+        },
+        s => {
+          if (s < 0.18) {
+            const q = s / 0.18;
+            return [mix(rRay, rRay + 0.14, q), mix(yLens, 0.19, q), 0.22];
+          }
+          const q = (s - 0.18) / 0.82;
+          return [mix(rRay + 0.14, rRay + 1.08, q), mix(0.19, 1.75, q), 0.22];
+        },
+        ghostActive ? 0.74 : 0
       );
     } else if (step === 1 || step === 2) {
       const slitX = -2.2;
-      const gap = 0.28 * p.slitWidth;
       const isDouble = step === 2;
-      const sep = isDouble ? clamp(0.18 * p.slitRatio * p.slitWidth, gap + 0.14, 0.95) : 0;
+      const { gap, sep } = slitStageGeometry(p.slitWidthUm, p.slitRatio, isDouble);
       waveClip.setPosition(p.cutX, true);
-      cutKnob.position.set(p.cutX, 1.55, 1.9);
+      cutKnob.position.set(p.cutX, 1.48, 1.92);
 
       if (!isDouble) {
         septum.visible = false;
@@ -241,139 +371,161 @@ export function createStage(host, handlers = {}) {
         jawRight.scale.set(0.22, 1.1, jawLen);
       }
 
-      const omega = u * Math.PI * 4;
-      waveSurf.update((x, z) => {
-        const dx = Math.max(0.15, x - slitX);
-        if (!isDouble) {
-          const r = Math.hypot(dx, z);
-          const env = singleSlitIntensity(z / Math.max(0.6, r), p.slitWidth);
-          return 0.22 + 0.34 * Math.sqrt(env) * Math.cos(6.2 * r - omega);
-        }
-        const r1 = Math.hypot(dx, z - sep);
-        const r2 = Math.hypot(dx, z + sep);
-        const env = singleSlitIntensity(z / Math.max(0.7, Math.hypot(dx, z)), p.slitWidth);
-        const sumAmp = 0.5 * (Math.cos(6.2 * r1 - omega) + Math.cos(6.2 * r2 - omega));
-        return 0.22 + 0.36 * Math.sqrt(env) * sumAmp;
-      });
+      waveSurf.update((x, z) => wavefrontHeight(x, z, u, p.slitWidthUm, p.slitRatio, isDouble, slitX));
 
       const intensityFn = s => {
-        const sine = mix(-0.68, 0.68, s);
+        const sine = mix(-1.0, 1.0, s);
         return isDouble
-          ? doubleSlitIntensity(sine, p.slitWidth, p.slitRatio)
-          : singleSlitIntensity(sine, p.slitWidth);
+          ? doubleSlitIntensity(sine, p.slitWidthUm, p.slitRatio, LAMBDA_DIFF_UM)
+          : singleSlitIntensity(sine, p.slitWidthUm, LAMBDA_DIFF_UM);
       };
       const baseIntensityFn = s => {
-        const sine = mix(-0.68, 0.68, s);
+        const sine = mix(-1.0, 1.0, s);
         return isDouble
-          ? doubleSlitIntensity(sine, baseParams.slitWidth, baseParams.slitRatio)
-          : singleSlitIntensity(sine, baseParams.slitWidth);
+          ? doubleSlitIntensity(sine, baseParams.slitWidthUm, baseParams.slitRatio, LAMBDA_DIFF_UM)
+          : singleSlitIntensity(sine, baseParams.slitWidthUm, LAMBDA_DIFF_UM);
       };
+
       screenRidge.update(
-        s => [2.28, 0.16 + 1.55 * intensityFn(s), mix(-1.72, 1.72, s)],
-        s => [2.28, 0.16, mix(-1.72, 1.72, s)],
-        0.95
+        s => [2.30, 0.16 + 1.55 * intensityFn(s), mix(-1.72, 1.72, s)],
+        s => [2.30, 0.16, mix(-1.72, 1.72, s)],
+        0.96
       );
       singleEnvRidge.update(
-        s => [2.25, 0.16 + 1.55 * singleSlitIntensity(mix(-0.68, 0.68, s), p.slitWidth), mix(-1.72, 1.72, s)],
-        s => [2.25, 0.16, mix(-1.72, 1.72, s)],
-        isDouble ? 0.78 : 0
+        s => [2.27, 0.16 + 1.55 * singleSlitIntensity(mix(-1.0, 1.0, s), p.slitWidthUm, LAMBDA_DIFF_UM), mix(-1.72, 1.72, s)],
+        s => [2.27, 0.16, mix(-1.72, 1.72, s)],
+        isDouble ? 0.82 : 0
       );
       ghostRidge.update(
-        s => [2.22, 0.16 + 1.55 * baseIntensityFn(s), mix(-1.72, 1.72, s)],
-        s => [2.22, 0.16, mix(-1.72, 1.72, s)],
-        ghostActive ? 0.68 : 0
+        s => [2.24, 0.16 + 1.55 * baseIntensityFn(s), mix(-1.72, 1.72, s)],
+        s => [2.24, 0.16, mix(-1.72, 1.72, s)],
+        ghostActive ? 0.74 : 0
       );
 
-      // 3D Complex Phasor Spiral floating above optical axis
+      const probeZ = p.probeSin * 1.72;
+      const probeY = 0.16 + 1.55 * frame.iSingleSample;
+      probeLine.update(
+        s => [2.31, mix(0.16, probeY, s), probeZ],
+        s => [2.31, mix(0.16, probeY, s), probeZ],
+        step === 1 ? 0.95 : 0
+      );
+
+      // 3D Complex Phasor Spiral driven strictly by spatial parameter probeSin (frame.betaSample)
       const spiral = phasorSpiral(frame.betaSample, 48, 1.45);
+      const startPt = spiral[0];
+      const endPt = spiral[spiral.length - 1];
       phasor3D.update(
         s => {
           const pt = spiral[Math.min(spiral.length - 1, Math.floor(s * (spiral.length - 1)))];
-          return [-0.35 + pt[2] * 0.85, 1.45 + pt[1] * 0.65, pt[0] * 0.65];
+          return [-0.35 + pt[2] * 0.85, 1.48 + pt[1] * 0.65, pt[0] * 0.65];
         },
-        s => [-0.35 + mix(-1, 1, s) * 0.85, 1.45, 0],
-        step === 1 ? 0.92 : 0.35
+        s => [-0.35 + mix(-1, 1, s) * 0.85, 1.48, 0],
+        step === 1 ? 0.94 : 0
+      );
+      phasorResultant.update(
+        s => [
+          -0.35 + mix(startPt[2], endPt[2], s) * 0.85,
+          1.48 + mix(startPt[1], endPt[1], s) * 0.65,
+          mix(startPt[0], endPt[0], s) * 0.65,
+        ],
+        s => [-0.35 + mix(startPt[2], endPt[2], s) * 0.85, 1.48, 0],
+        step === 1 ? 0.88 : 0
       );
     } else {
-      // Step 3: 3D Transverse EM Wave + 3 Polarizers
-      const rad = p.midAngle * Math.PI / 180;
-      const baseRad = baseParams.midAngle * Math.PI / 180;
+      // Step 3: 3D Transverse EM Wave + 3 Polarizers (E x B || +k)
+      const rad = (p.midAngle * Math.PI) / 180;
+      const baseRad = (baseParams.midAngle * Math.PI) / 180;
       p2Slats.rotation.x = rad;
       polKnob.position.set(0, 0.95 + 0.95 * Math.cos(rad), 0.95 * Math.sin(rad));
 
       const phase0 = u * Math.PI * 6;
-      const eTip = (x, angleRad) => {
+      natWaves.forEach(({ alpha, phaseOffset, eRib, bRib }) => {
+        const ca = Math.cos(alpha);
+        const sa = Math.sin(alpha);
+        eRib.update(
+          s => {
+            const x = mix(-3.15, -2.0, s);
+            const amp = 0.56 * Math.sin(4.6 * x - phase0 + phaseOffset);
+            return [x, 0.95 + amp * ca, amp * sa];
+          },
+          s => [mix(-3.15, -2.0, s), 0.95, 0],
+          0.72
+        );
+        bRib.update(
+          s => {
+            const x = mix(-3.15, -2.0, s);
+            const amp = 0.40 * Math.sin(4.6 * x - phase0 + phaseOffset);
+            return [x, 0.95 - amp * sa, amp * ca];
+          },
+          s => [mix(-3.15, -2.0, s), 0.95, 0],
+          0.56
+        );
+      });
+
+      const polWaveState = (x, angleRad) => {
         const k = 4.6 * x - phase0;
-        if (x < -2.0) {
-          const amp = 0.72 * Math.sin(k) + 0.28 * Math.cos(k * 1.3);
-          return [x, 0.95 + amp * Math.cos(0.6 * x), amp * Math.sin(0.6 * x)];
-        }
         if (x < 0.0) {
-          const amp = 0.72 * Math.sin(k);
-          return [x, 0.95 + amp, 0];
+          return { alpha: 0, eAmp: 0.72 * Math.sin(k), bAmp: 0.52 * Math.sin(k) };
         }
         if (x < 2.0) {
-          const amp = 0.72 * Math.cos(angleRad) * Math.sin(k);
-          return [x, 0.95 + amp * Math.cos(angleRad), amp * Math.sin(angleRad)];
+          const c = Math.cos(angleRad);
+          return { alpha: angleRad, eAmp: 0.72 * c * Math.sin(k), bAmp: 0.52 * c * Math.sin(k) };
         }
-        const amp = 0.72 * Math.cos(angleRad) * Math.sin(angleRad) * Math.sin(k);
-        return [x, 0.95, amp];
+        const cs = Math.cos(angleRad) * Math.sin(angleRad);
+        return { alpha: Math.PI / 2, eAmp: 0.72 * cs * Math.sin(k), bAmp: 0.52 * cs * Math.sin(k) };
+      };
+      const eTip = (x, angleRad) => {
+        const { alpha, eAmp } = polWaveState(x, angleRad);
+        return [x, 0.95 + eAmp * Math.cos(alpha), eAmp * Math.sin(alpha)];
       };
       const bTip = (x, angleRad) => {
-        const k = 4.6 * x - phase0;
-        if (x < -2.0) return [x, 0.95, 0];
-        if (x < 0.0) return [x, 0.95, -0.52 * Math.sin(k)];
-        if (x < 2.0) {
-          const amp = 0.52 * Math.cos(angleRad) * Math.sin(k);
-          return [x, 0.95 + amp * Math.sin(angleRad), -amp * Math.cos(angleRad)];
-        }
-        const amp = 0.52 * Math.cos(angleRad) * Math.sin(angleRad) * Math.sin(k);
-        return [x, 0.95 + amp, 0];
+        const { alpha, bAmp } = polWaveState(x, angleRad);
+        return [x, 0.95 - bAmp * Math.sin(alpha), bAmp * Math.cos(alpha)];
       };
 
-      eWave.update(s => eTip(mix(-3.1, 3.1, s), rad), s => [mix(-3.1, 3.1, s), 0.95, 0], 0.96);
-      bWave.update(s => bTip(mix(-3.1, 3.1, s), rad), s => [mix(-3.1, 3.1, s), 0.95, 0], 0.72);
-      eGhost.update(s => eTip(mix(-3.1, 3.1, s), baseRad), s => [mix(-3.1, 3.1, s), 0.95, 0], ghostActive ? 0.58 : 0);
+      eWave.update(s => eTip(mix(-2.0, 3.15, s), rad), s => [mix(-2.0, 3.15, s), 0.95, 0], 0.96);
+      bWave.update(s => bTip(mix(-2.0, 3.15, s), rad), s => [mix(-2.0, 3.15, s), 0.95, 0], 0.76);
+      eGhost.update(s => eTip(mix(-2.0, 3.15, s), baseRad), s => [mix(-2.0, 3.15, s), 0.95, 0], ghostActive ? 0.65 : 0);
     }
 
     stage.render();
     const notes = [{ pos: frame.notePos, text: frame.note, alpha: frame.noteAlpha }];
     if (step === 0) {
       notes.push(
-        { pos: [-1.1, 0.85, 0.2], text: '平凸透镜', kind: 'pin' },
-        { pos: [0.0, 0.22, 1.2], text: '空气隙 e(r)', kind: 'pin' },
-        { pos: [1.3, 0.45, 0.4], text: '半波损失 π', kind: 'pin' }
+        { pos: [-1.05, 0.88, 0.2], text: '平凸透镜', kind: 'pin' },
+        { pos: [0.0, 0.22, 1.15], text: '空气隙 e(r)', kind: 'pin' },
+        { pos: [1.35, 0.45, 0.35], text: '半波损失 π', kind: 'pin' }
       );
     } else if (step === 1) {
       notes.push(
-        { pos: [-2.2, 1.05, 0], text: `单缝 a=${p.slitWidth.toFixed(2)}`, kind: 'pin' },
-        { pos: [-0.35, 1.85, 0.4], text: '相量螺旋 (Re E, Im E, s)', kind: 'pin' },
-        { pos: [2.42, 1.95, 1.1], text: '远屏 I(θ)', kind: 'pin' }
+        { pos: [-2.2, 1.05, 0], text: `单缝 a=${p.slitWidthUm.toFixed(2)} μm`, kind: 'pin' },
+        { pos: [-0.35, 1.90, 0.35], text: '相量螺旋 (Re E, Im E, s)', kind: 'pin' },
+        { pos: [2.32, 1.95, 1.05], text: '远屏 I(θ)', kind: 'pin' }
       );
     } else if (step === 2) {
       notes.push(
         { pos: [-2.2, 1.05, 0], text: `双缝 d/a=${p.slitRatio.toFixed(1)}`, kind: 'pin' },
-        { pos: [2.28, 1.78, 0], text: 'm=0', kind: 'edge' }
+        { pos: [2.30, 1.78, 0], text: 'm=0', kind: 'edge' }
       );
-      if (frame.missing?.length) {
-        const m1 = frame.missing[0];
-        const sineM = m1 * 0.16 / (p.slitRatio * p.slitWidth);
-        if (sineM <= 0.68) {
-          const zM = (sineM / 0.68) * 1.72;
-          notes.push({ pos: [2.28, 0.35, zM], text: `缺级 m=±${m1}`, kind: 'edge' });
+      if (frame.doubleSummary?.missing?.length) {
+        const m1 = frame.doubleSummary.missing[0];
+        const sineM = (m1 * LAMBDA_DIFF_UM) / frame.doubleSummary.dUm;
+        if (sineM <= 1.0) {
+          const zM = sineM * 1.72;
+          notes.push({ pos: [2.30, 0.36, zM], text: `缺级 m=±${m1}`, kind: 'edge' });
         }
       }
     } else {
       notes.push(
-        { pos: [-2.0, 2.05, 0], text: 'P₁ (0°)', kind: 'pin' },
-        { pos: [0.0, 2.05, 0], text: `P₂ (${Math.round(p.midAngle)}°)`, kind: 'pin' },
-        { pos: [2.0, 2.05, 0], text: 'P₃ (90°)', kind: 'pin' },
-        { pos: [-0.9, 1.65, 0], text: '电场 E', kind: 'edge' },
-        { pos: [-0.9, 0.95, -0.6], text: '磁场 B', kind: 'edge' }
+        { pos: [-2.0, 2.25, 0], text: 'P₁ (0°)', kind: 'pin' },
+        { pos: [0.0, 2.30, 0], text: `P₂ (${Math.round(p.midAngle)}°)`, kind: 'pin' },
+        { pos: [2.0, 2.25, 0], text: 'P₃ (90°)', kind: 'pin' },
+        { pos: [-0.9, 1.68, 0], text: '电场 E', kind: 'edge' },
+        { pos: [-0.9, 0.95, 0.65], text: '磁场 B', kind: 'edge' }
       );
     }
     if (selected >= 0) {
-      const labels = ['薄膜剖切', '单缝波面', '双缝调制', '横波偏振'];
+      const labels = ['牛顿环剖切', '单缝波面', '双缝调制', '横波偏振'];
       notes.unshift({ pos: [0, 1.95, 0], text: labels[selected] + ' · ' + frame.readout });
     }
     stage.projectNotes(notes);

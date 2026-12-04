@@ -220,10 +220,15 @@ print('OK')
 
   const optics = await import('../examples/physics-wave-optics/model.js');
   assert.ok(Math.abs(optics.arThicknessNm(1.38) - 99.6377) < 0.1);
-  assert.ok(optics.singleSlitIntensity(0, 1.0) === 1);
-  assert.ok(optics.singleSlitIntensity(0.16, 1.0) < 1e-12);
-  near(optics.solve({ slitWidth: 0.5 }, 1.5).centralWidth, 2 * optics.solve({ slitWidth: 1.0 }, 1.5).centralWidth);
+  near(optics.newtonDarkRingRadiusMm(1, 2.0, 550), Math.sqrt(2.0 * 550e-9) * 1000);
+  assert.equal(optics.singleSlitIntensity(0, 1.40), 1);
+  assert.ok(optics.singleSlitIntensity(optics.LAMBDA_DIFF_UM / 1.40, 1.40) < 1e-12);
+  near(optics.solve({ slitWidthUm: 0.70 }, 1.5).centralWidth, 2 * optics.solve({ slitWidthUm: 1.40 }, 1.5).centralWidth);
   assert.deepEqual(optics.missingOrders(4, 9), [4, 8]);
+  const q3 = optics.doubleSlitSummary(0.70, 4.0);
+  assert.equal(q3.mMax, 5);
+  assert.equal(q3.visibleCount, 9);
+  assert.deepEqual(q3.missing, [4]);
   near(optics.q3LastVisibleIntensity(), 8 / (25 * Math.PI * Math.PI));
   near(optics.malusThreePolarizers(45).afterP3, 0.125);
   near(optics.malusThreePolarizers(0).afterP3, 0);
@@ -242,9 +247,11 @@ print('OK')
     assert.ok(!jargonRe.test(txt), `unexpected AI jargon in ${rel}`);
   }
   const { book: opticsBook } = await import('../examples/physics-wave-optics/book.js');
+  assert.equal(opticsBook.timeMode, 'section-loop');
   assert.ok(typeof opticsBook.sectionForTime === 'function');
   assert.equal(opticsBook.sectionForTime(3.2), 3);
-  assert.ok(opticsBook.sections.every(s => Array.isArray(s.legend) && s.legend.length > 0 && s.relation?.kind));
+  assert.ok(opticsBook.sections.every(s => s.compass && Array.isArray(s.legend) && s.legend.length > 0 && s.relation?.kind));
+  assert.ok(opticsBook.presets.every(p => typeof p.section === 'string' && p.section.length > 0));
   assert.ok(Array.isArray(book.legend) && book.legend.length > 0);
   assert.ok(book.sections.every(s => s.relation?.kind));
   const rlInit = solve(DEFAULTS, 0);
@@ -269,11 +276,32 @@ print('OK')
   const loopReport = JSON.parse(loopLintPhys.stdout);
   assert.ok(loopReport.ok, JSON.stringify(loopReport));
 
-  const pedWarnOut = execFileSync(python, ['-B', '-c', `
-import json, pathlib, sys
+  const pedCleanOut = execFileSync(python, ['-B', '-c', `
+import pathlib, sys
 sys.path.insert(0, 'scripts')
 import finalize
 demo = pathlib.Path('examples/physics-wave-optics').resolve()
+entry = demo / 'index.html'
+cfg = finalize.Entry(entry.read_text(encoding='utf-8-sig'))
+coral = finalize.coral_sources(demo, entry, cfg)
+ped = finalize.inspect_pedagogy(coral, demo)
+assert ped['warnings'] == [], ped['warnings']
+print('OK')
+`], { cwd: ROOT, encoding: 'utf8' });
+  assert.equal(pedCleanOut.trim(), 'OK');
+
+  const pedWarnTarget = path.join(benchRoot, 'ped-warn-bench');
+  fs.cpSync(loopTarget, pedWarnTarget, { recursive: true });
+  const pedWarnBook = path.join(pedWarnTarget, 'book.js');
+  const warnSrc = fs.readFileSync(pedWarnBook, 'utf8')
+    .replace("sections: [", "coverage: [{ kind: 'definition', label: '等厚/等倾条纹', section: 'wave' }],\n  sections: [")
+    .replace("<th>物理量（单位）</th>", "");
+  fs.writeFileSync(pedWarnBook, warnSrc + "\nconst _rawWarnProbe = { note: 'd_min = 1' };\n");
+  const pedWarnOut = execFileSync(python, ['-B', '-c', `
+import pathlib, sys
+sys.path.insert(0, 'scripts')
+import finalize
+demo = pathlib.Path(${JSON.stringify(pedWarnTarget)}).resolve()
 entry = demo / 'index.html'
 cfg = finalize.Entry(entry.read_text(encoding='utf-8-sig'))
 coral = finalize.coral_sources(demo, entry, cfg)
